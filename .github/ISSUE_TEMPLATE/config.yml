@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a ServiceNow product vulnerability
+    url: https://securitylab.servicenow.com/cvd
+    about: Vulnerabilities in ServiceNow products go to ServiceNow, not to this repository.

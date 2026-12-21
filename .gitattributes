@@ -1,0 +1,7 @@
+# Normalise line endings for text; keep binaries untouched.
+* text=auto eol=lf
+*.sh text eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.epub binary

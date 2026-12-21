@@ -1,0 +1,15 @@
+/target/
+.env
+.env.*
+!.env.example
+*.log
+
+# Build output (publish PDF and EPUB as GitHub Release assets instead)
+/dist/
+/build/tmp/
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
