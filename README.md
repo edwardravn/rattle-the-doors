@@ -87,7 +87,7 @@ python3 tools/make_cover.py covers/rattle-the-doors.png   # optional: regenerate
 
 ## Licence
 
-- **Text, cover and images:** © 2026 Edward Ravn, licensed under the [Creative Commons Attribution 4.0 International licence](LICENSE) (CC BY 4.0). You may share and adapt the book, including commercially, provided you give appropriate credit, link to the licence and indicate if you made changes. A suggested credit: *"Rattle the Doors" by Edward Ravn, https://github.com/edwardravn/rattle-the-doors, licensed under CC BY 4.0.*
+- **Text, cover and images:** © 2026 Edward Ravn (e.ravn@pseudonymic.com), licensed under the [Creative Commons Attribution 4.0 International licence](LICENSE) (CC BY 4.0). You may share and adapt the book, including commercially, provided you give appropriate credit, link to the licence and indicate if you made changes. A suggested credit: *"Rattle the Doors" by Edward Ravn, https://github.com/edwardravn/rattle-the-doors, licensed under CC BY 4.0.*
 - **Code:** the code examples in the book, the build script, the pandoc filter, the stylesheets and the cover generator are additionally licensed under the [MIT licence](LICENSE-CODE), so you may use them under either licence.
 
 ## Trademarks and disclaimer
@@ -99,3 +99,5 @@ The book is provided as is, without warranty of any kind. It is guidance, not a 
 ## The ServiceNow Platform Series
 
 *Rattle the Doors* refers to the other books in the series, which cover secure platform architecture (*Designing Within the Walls*), governance, risk and compliance (*Show Your Work*), ServiceNow's AI platform (*Trust, but Verify*), performance (*Keeping It Fast*), and the CMDB and foundational data (*Knowing What You Have* and *Data You Can Trust*).
+
+Copyright © 2026 e.ravn@pseudonymic.com
