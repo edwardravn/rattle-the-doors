@@ -29,7 +29,7 @@ It is written for ServiceNow administrators, developers, platform owners, archit
 - **Part IV: Access control:** 6. How ACLs evaluate, and how they fail open · 7. Custom tables and field-level gaps · 8. Inference: counts, Count(er) Strike and the newer ACLs
 - **Part V: The call surface:** 9. Client-callable Script Includes and GlideAjax · 10. Scripted REST and the Table API · 11. GraphQL · 12. AI agents and assistants as a call surface
 - **Part VI: Roles, properties and the rest:** 13. Roles, elevation and least privilege · 14. System properties and hardening · 15. Keys, certificates and secrets · 16. MID Servers, the ECC queue and listeners · 17. A field guide to other misconfigurations
-- **Part VII: Putting it together:** 18. A configuration-security review
+- **Part VII: Putting it together:** 18. Building with AI without reopening the doors · 19. A configuration-security review
 - **Part VIII: Reference:** Appendix A: How GraphQL queries work · Appendix B: A browser-console proving toolkit · Glossary · Sources and further reading
 
 ## Test only what you are authorised to test
