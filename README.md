@@ -17,8 +17,8 @@ It is written for ServiceNow administrators, developers, platform owners, archit
 
 ## Read or download
 
-- **PDF and EPUB:** download them from the [Releases](https://github.com/edwardravn/rattle-the-doors/releases) page.
-- **Source:** the whole book is one Markdown file, [`book/rattle-the-doors.md`](book/rattle-the-doors.md). GitHub renders it, though the coloured callout boxes appear as plain paragraphs marked `:::`, so the PDF and EPUB are nicer to read.
+- **PDF:** download it from the [Releases](https://github.com/edwardravn/rattle-the-doors/releases) page.
+- **Source:** the whole book is one Markdown file, [`book/rattle-the-doors.md`](book/rattle-the-doors.md). GitHub renders it, though the coloured callout boxes appear as plain paragraphs marked `:::`, so the PDF is nicer to read.
 
 ## What's inside
 
@@ -26,11 +26,12 @@ It is written for ServiceNow administrators, developers, platform owners, archit
 - **Part I: Foundations:** 1. The browser is not a security boundary · 2. Proving it safely: rules of engagement
 - **Part II: The client side:** 3. UI policies, client scripts and the console
 - **Part III: The front door:** 4. Public pages, portals and widgets · 5. UI pages, UI macros and Jelly
-- **Part IV: Access control:** 6. How ACLs evaluate, and how they fail open · 7. Custom tables and field-level gaps · 8. Inference: counts, Count(er) Strike and the newer ACLs
+- **Part IV: Access control:** 6. How ACLs can unintentionally grant access · 7. Custom tables and field-level gaps · 8. Inference: counts, Count(er) Strike and the newer ACLs
 - **Part V: The call surface:** 9. Client-callable Script Includes and GlideAjax · 10. Scripted REST and the Table API · 11. GraphQL · 12. AI agents and assistants as a call surface
 - **Part VI: Roles, properties and the rest:** 13. Roles, elevation and least privilege · 14. System properties and hardening · 15. Keys, certificates and secrets · 16. MID Servers, the ECC queue and listeners · 17. A field guide to other misconfigurations
-- **Part VII: Putting it together:** 18. Building with AI without reopening the doors · 19. A configuration-security review
-- **Part VIII: Reference:** Appendix A: How GraphQL queries work · Appendix B: A browser-console proving toolkit · Glossary · Sources and further reading
+- **Part VII: The boundaries between controls:** 18. Workflow Studio and privileged automation · 19. UI Builder, workspaces and data resources · 20. Domain separation and cross-domain security · 21. Foundational data and approval integrity · 22. Outbound integrations and server-side request security
+- **Part VIII: Putting it together:** 23. Building with AI without reopening the doors · 24. A configuration-security review
+- **Part IX: Reference:** Appendix A: How GraphQL queries work · Appendix B: A browser-console proving toolkit · Glossary · Sources and further reading
 
 ## Test only what you are authorised to test
 
