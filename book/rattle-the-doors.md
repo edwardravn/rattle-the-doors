@@ -3,6 +3,7 @@ title: "Rattle the Doors"
 subtitle: "ServiceNow configuration security, and how to prove your instance holds"
 author: Edward Ravn
 date: December 2026
+copyright: "Copyright © 2026 Edward Ravn (e.ravn@pseudonymic.com)"
 lang: en-GB
 ---
 
@@ -16,11 +17,11 @@ Read this short section first. After that, the chapters can be read in any order
 
 ## About this book
 
-Most ServiceNow security advice is about features: turn on the High Security Settings plugin, read the Security Center score, apply the latest patch. All of that matters. But the breaches and near misses that reach the news almost never come from a missing feature. They come from **configuration**: an access control that was left open, a widget that was public, a Script Include that trusted the browser, an integration user with too much, a property changed years ago and never reviewed. The platform was working exactly as configured. The configuration was the vulnerability.
+Much ServiceNow security advice focuses on features: turn on the High Security Settings plugin, read the Security Center score, apply the latest patch. All of that matters. But the breaches and near misses that reach the news almost never come from a missing feature. They come from **configuration**: an access control that was left open, a widget that was public, a Script Include that trusted the browser, an integration user with too much, a property changed years ago and never reviewed. The platform was working exactly as configured. The configuration was the vulnerability.
 
-This book is about those configuration-related vulnerabilities, and about one skill that ties them all together: **proving, rather than assuming, that a control holds.** It is written for the person who has to be able to say, to an auditor or a board or themselves, "yes, I have tested that, and here is how." It takes the attacker's techniques and turns them into a defender's test plan, which is what a *purple team* does.
+This book examines those configuration-related vulnerabilities and the skill that ties them all together: **proving, rather than assuming, that a control holds.** It is written for people who need to be able to say to an auditor, a board or themselves, "yes, I have tested that, and here is how." It takes the attacker's techniques and turns them into a defender's test plan, which is what a *purple team* does.
 
-The title is literal. When you have fitted a lock, you do not trust the brochure; you walk the perimeter and try every handle. Rattling the doors of a ServiceNow instance is quick, it needs little more than a browser and a couple of test accounts, and it tells you the one thing the configuration screens cannot: whether the lock actually engages when someone who should not get in pushes on it.
+The title is literal. When you have fitted a lock, you do not trust the brochure; you walk the perimeter and try every handle. Rattling the doors of a ServiceNow instance is quick and needs little more than a browser and a couple of test accounts. It tells you what the configuration screens cannot: whether the lock actually engages when someone who should not get in pushes on it.
 
 The book answers seven practical questions:
 
@@ -32,7 +33,7 @@ The book answers seven practical questions:
 6. **How do you secure the boundaries between automation, workspaces, domains, foundational data and outbound integrations?** (Part VII.)
 7. **How do you keep AI-written code from reopening the doors, and pull all of this into a repeatable review, a first 90 days and an interview answer?** (Part VIII, with two appendices in Part IX: how GraphQL queries work, and a browser-console proving toolkit.)
 
-It is written for ServiceNow administrators, developers, platform owners, architects and security staff. Every acronym is explained, and every idea comes with a way to test it.
+The intended readers are ServiceNow administrators, developers, platform owners, architects and security staff. Every acronym is explained, and every idea comes with a way to test it.
 
 ### How each chapter is built
 
@@ -50,7 +51,7 @@ Each chapter opens with a box listing the acronyms it uses. A full glossary is i
 
 ### A note on testing, authorisation and intent
 
-This book describes techniques an attacker would use, so that a defender can run them first. That only works inside clear rules, and the same rules appear in every testing section:
+This book describes techniques an attacker would use, so that a defender can run them first. The same rules of engagement apply throughout:
 
 - **Authorisation in writing.** Get the platform owner's and security team's approval, with scope and dates, before you test. Testing someone else's instance, or your own without approval, is not a purple-team exercise.
 - **Sub-production where you can.** Test in a production-like clone with masked data (Chapter 2). Some checks are safe in production; the chapters say which.
@@ -93,11 +94,11 @@ Anything the browser is sent, a user can read. Anything the browser can call, a 
 **2. If access must be refused, enforce it on the server.**
 Access control lists are the standard enforcement point for record and field authorisation. Server-side validation, data policies, business rules and purpose-specific authorisation also matter. Client controls provide convenience, not enforcement.
 
-**3. Every client-callable thing is a public API.**
+**3. Treat every client-callable component as an API.**
 A client-callable Script Include, Service Portal widget server script, Scripted REST resource, GraphQL resolver or AI agent may be called independently of the intended UI, subject to authentication and authorisation. Secure each as an API, not a helper for one form.
 
-**4. GlideRecord ignores ACLs; GlideRecordSecure enforces them.**
-A common data-exposure bug is plain `GlideRecord` in code a user can reach. It does not automatically enforce record and field ACLs; `GlideRecordSecure` enforces standard ACLs, although query-ACL enforcement requires explicit opt-in. Check the actual execution identity, other data sources and returned fields as well.
+**4. Server-side GlideRecord does not automatically enforce ACLs; GlideRecordSecure does.**
+A common data-exposure bug is plain `GlideRecord` in code a user can reach. It does not automatically enforce record and field ACLs; `GlideRecordSecure` enforces standard ACLs, although query-ACL enforcement requires explicit opt-in. Check the actual execution identity, other data sources and returned fields as well. Deliberately authorised server-side work can legitimately need plain GlideRecord (Chapter 6). Client-side GlideRecord is a different API with a separate ACL enforcement setting (Chapter 3).
 
 **5. Default deny, allow by design.**
 Historically, an empty allow ACL could grant access to everyone. From Xanadu onward, a genuinely empty ACL cannot grant access; another applicable Allow-If rule may still grant permission. <a href="#ref-01">[1]</a> <a href="#ref-14">[14]</a> Start closed, open deliberately, and document why; explicitly review legacy permissive configurations.
@@ -133,25 +134,25 @@ Why the client can never be trusted, and how to prove configuration safely witho
 
 ### The idea in plain words
 
-A ServiceNow page is a program that runs on a computer you do not control: the user's browser. Everything that page does, the user can watch, change or undo. They can open the developer tools, read every value the server sent, rewrite the page, replay the requests it made with different parameters, or ignore the page entirely and call the server directly.
+A ServiceNow page is a program that runs on a computer you do not control: the user's browser. The user can watch, change or undo what that page does. They can open the developer tools, read every value the server sent, rewrite the page, replay the requests it made with different parameters, or ignore the page entirely and call the server directly.
 
-So there are two kinds of control in ServiceNow, and the most important skill in this book is telling them apart:
+The distinction between client-side and server-side controls is central to the book:
 
 | Runs where | Examples | Can a user bypass it? | What is it good for |
 |---|---|---|---|
 | **In the browser (client-side)** | UI policies, client scripts, the form's read-only and mandatory states, hidden fields, UI actions' client scripts | **Yes, always** | User experience: convenience, guidance, speed |
 | **On the server** | ACLs, business rules, data policies, query ACLs, the authentication layer | Only if the control itself is weak | Enforcement: deciding what is actually allowed |
 
-The rule that follows is the second of the ten ideas, and the spine of the book: **if it must not happen, a server-side control, and specifically an ACL, must stop it.** Everything the browser does is a suggestion.
+The second of the ten ideas follows from this distinction: **Enforce authorisation on the server through ACLs and, where necessary, additional authorisation checks. Enforce data integrity through server-side validation.** Client-side controls guide the user but cannot enforce either.
 
 ### Why this is true, concretely
 
-When ServiceNow renders a form, the server decides which fields the user may see and sends those fields' values to the browser as part of the page. A UI policy that "hides" a field, or makes it read-only, runs *after* that, in the browser. The value is already there. Anyone can read it from the developer tools, from the page's data, or by asking the server for the record through the Table API or GraphQL, which do not run the form at all.
+When ServiceNow renders a form, the server decides which fields the user may see and sends the permitted values to the browser as part of the page. A UI policy that "hides" a field, or makes it read-only, runs in the browser. If the value has already been sent, the user can read it from the developer tools or the page's data. The Table API and GraphQL provide separate access paths that do not run the form or its UI policies.
 
 The same is true of every client-side protection:
 
 - A **mandatory** field enforced by a UI policy stops a tidy user from submitting a blank form. It does not stop a crafted request that omits the field.
-- A **read-only** field enforced by a UI policy or client script stops in-form editing. It does not stop a direct update to that field through an API.
+- A **read-only** field enforced by a UI policy or client script stops in-form editing. It does not itself stop a direct update to that field through an API.
 - A **client script** that validates input ("the amount must be positive") runs in the browser. The server never sees the check unless a server-side control repeats it.
 - A **UI action** hidden by a client-side condition is still a server endpoint. If its server script has no access check, hiding the button changes nothing.
 
@@ -159,27 +160,28 @@ ServiceNow's own documentation makes the ordering explicit: UI policies apply af
 
 ### The control-and-enforcement table, in full
 
-This table is the one to memorise. Several later chapters are just one row of it, examined closely.
+Later chapters examine these controls in more detail.
 
 | Control | What it is for | Is it a security control? |
 |---|---|---|
 | **ACLs** | Deciding whether a user may read, write, create or delete a record or field, or call a resource (a Script Include, a REST endpoint, a GraphQL path) | **Yes.** This is the enforcement point |
-| **Data policies** | Making fields mandatory or read-only, including on imports and web services | Data integrity, with some server-side value because they also apply to imports and APIs |
+| **Data policies** | Making fields mandatory or read-only on the server, including through APIs and, as configured, import sets | Data integrity, not user authorisation |
+| **Dictionary read-only options** | Controlling whether client scripts and server-side APIs may change a read-only field | Data integrity: depends on the effective option; not a substitute for ACLs |
 | **Query business rules** | Filtering which rows a query returns | **Partly.** Useful, but not evaluated in every path the way ACLs are; never the only control |
 | **Business rules** | Server-side logic on query, insert, update, delete | Can enforce, if written to; but ACLs are the designed place |
 | **UI policies** | Hiding, showing, locking fields in the browser | **No.** Browser only |
 | **Client scripts** | Reacting to form events in the browser | **No.** Browser only |
 | **UI actions (client side)** | Buttons and their client conditions | **No** for the condition; the server script behind the action needs its own check |
 
-Data policies deserve their one word of nuance. Unlike UI policies, a data policy can be set to apply to imports and to web service (API) calls, so a mandatory-field data policy does reach beyond the browser. But it enforces *shape* (present, read-only), not *permission* (who may). For "who may", you still need an ACL.
+Data policies differ from UI policies. They enforce mandatory and read-only field states on the server and, by default, apply to GlideRecord operations, including those in the Table API and Scripted REST APIs. The *Apply to import sets* and *Apply to SOAP* settings govern the respective import-set and SOAP target-record paths; the SOAP setting does not control REST or Scripted SOAP web services. A data policy enforces *integrity*, not *authorisation*: use ACLs to decide who may access or modify a record or field. <a href="#ref-287">[287]</a> <a href="#ref-288">[288]</a>
+
+Do not confuse a read-only form state with the dictionary's *Read only option*. From the Australia release, the dictionary offers choices that can also restrict server-side writes. A field made read-only only by a UI policy is a different case; Chapters 3 and 14 explain how to tell the two apart and test them. <a href="#ref-289">[289]</a> <a href="#ref-290">[290]</a>
 
 ### Example: the field that was hidden but not protected
 
 Harborline's HR case form had a field, *HR-only notes*, hidden from non-HR users by a UI policy. Everyone was satisfied: open the case as an ordinary user and the field is not there.
 
 A ten-minute test in a clone found three ways to read it anyway. In the list view, adding the column showed the value. The Table API returned it in the JSON for anyone who could read the case. And a GlideAjax call, used by an unrelated form, returned the whole case record including the note. The field was never protected; it was only hidden. The fix was a field-level read ACL restricted to the HR role, plus an applicable Deny-Unless ACL so that another Allow-If could not override that restriction. The GlideAjax implementation was also changed to use GlideRecordSecure, enforce the caller’s authority and return only the necessary fields. The UI policy stayed, now purely for tidiness.
-
-That example is the whole chapter. The hiding was real; the protection was imaginary; and the gap between them was invisible until someone rattled the door.
 
 ### How to test it (the one-minute version)
 
@@ -189,7 +191,7 @@ On any form where a field is hidden, read-only or mandatory because of a UI poli
 2. **Can I change a read-only field anyway?** Update it through the Table API or a REST call. If the change sticks, "read-only" was cosmetic.
 3. **Can I skip a mandatory field anyway?** Create the record through the API without that field. If a read-back confirms it persisted, "mandatory" was cosmetic.
 
-Appendix B gives the exact browser-console and API commands, with the safety rules. In every case, the fix is not a better client script; it is a server-side control, almost always an ACL (and, for shape, a data policy).
+Appendix B gives the exact browser-console and API commands, with the safety rules. In every case, the fix is not a better client script; it is the appropriate server-side control, typically an ACL for authorisation and, for integrity, a data policy, dictionary read-only option or other server-side validation.
 
 ### Common mistakes
 
@@ -203,7 +205,7 @@ Appendix B gives the exact browser-console and API commands, with the safety rul
 
 *"Why do you say the browser can't be trusted?"*
 
-"Because the page runs on the user's machine, everything it's sent can be read and everything it can do can be changed or replayed. UI policies, client scripts, hidden fields, read-only states, client-side validation, those all run in the browser, after the server has already sent the data, so they're user experience, not security. The enforcement has to be server-side, and for who-can-do-what that means an ACL. My test is simple: for anything that's hidden, locked or validated in the form, I try to read or change it through the list, the Table API, a GlideAjax call or GraphQL. If I can, the protection was cosmetic, and the fix is server-side authorisation or validation, not a better client script."
+"Because the page runs on the user's machine, everything it's sent can be read and everything it can do can be changed or replayed. UI policies, client scripts, fields hidden or made read-only only in the browser, and client-side validation are user experience, not server-side security. The enforcement has to be server-side, and for who-can-do-what that means an ACL. My test is simple: for anything that's hidden, locked or validated in the form, I try to read or change it through the list, the Table API, a GlideAjax call or GraphQL. If I can, the protection was cosmetic, and the fix is server-side authorisation or validation, not a better client script."
 :::
 
 ::: {.security}
@@ -226,7 +228,7 @@ Appendix B gives the exact browser-console and API commands, with the safety rul
 
 ### The idea in plain words
 
-A configuration-security review is a controlled version of an attack. The difference between a purple-team exercise and an incident is not the technique; it is the **authorisation, the environment, the data and the record-keeping**. Get those four right and you can test aggressively with a clear conscience. Get them wrong and you are the breach.
+A configuration-security review simulates an attack under controlled conditions. The difference between a purple-team exercise and an incident is not the technique; it is the **authorisation, the environment, the data and the record-keeping**. Get those four right and you can test aggressively with a clear conscience. Get them wrong and you are the breach.
 
 ### Where to test
 
@@ -251,7 +253,7 @@ Harborline once used a test mail sink but overlooked a newly introduced schedule
 
 ### Who to test as
 
-The whole point is to test as the people who are *not* supposed to get in. Keep a set of standing test accounts:
+Keep a set of standing test accounts, including accounts that should be denied access:
 
 | Account | Represents |
 |---|---|
@@ -262,11 +264,11 @@ The whole point is to test as the people who are *not* supposed to get in. Keep 
 | **Unauthenticated** (no login) | The internet |
 | **Integration user** | A machine identity for one system |
 
-Test from the bottom up. The most important finding is usually "an account that should see almost nothing can see something it should not." **Never test as `admin`**: admin bypasses most of what you are trying to measure, and a green result as admin proves nothing.
+Test from the bottom up. The most important finding is usually "an account that should see almost nothing can see something it should not." **Never use `admin` to prove that a low-privilege user's access is restricted.** Admin bypasses many of the controls you are trying to measure, and a passing test as admin does not prove low-privilege protection. Use an appropriate test account for each intended permission level and an authorised administrator for configuration inspections and tests of administrator privileges.
 
 ### What to record
 
-Every test gets a line: the door (what control), the technique, the account, the expected result, the actual result, whether your monitoring detected it, and the fix. That record is the deliverable. It is what turns a scary afternoon into an audit artefact, a backlog and, after the fix, evidence.
+Record one line per test: the door (what control), the technique, the account, the expected result, the actual result, whether your monitoring detected it, and the fix. That record is the deliverable. It is what turns a scary afternoon into an audit artefact, a backlog and, after the fix, evidence.
 
 The finding is sensitive. A list of your instance's open doors is exactly what an attacker wants, so keep results in the security team's space, not in a public ticket or a shared channel, and treat the write-up at the classification of the data it describes.
 
@@ -278,13 +280,15 @@ Most of this book's checks are **read-only**: list a record, call a method, requ
 
 A recurring tool is the **read-only audit script**: a background script that reads configuration (ACLs, client-callable Script Includes, public widgets, properties) and reports what is worth a closer look. Several chapters include one. They do not modify inspected records but do write diagnostic logs. Their output identifies potential weaknesses, so run them in a clone or with a role elevated only for the session and keep the output where the finding belongs.
 
+Where an example is presented as a named function, define it and call it explicitly in the indicated execution context.
+
 ### Make sure blue sees red
 
 A test that no one detects is only half a test. For each door, note whether the attempt showed up where it should: the transaction logs, the SIEM, an alert. A finding of "I read 4,000 records through a weak ACL and nothing fired" is as important as the weak ACL itself, because in a real incident the detection is what buys you time. Involve the security operations team so they are watching, and so the exercise improves their rules, not just your configuration.
 
 ### Separation of duties, even in testing
 
-The person who builds a control should not be the only person who tests it, and the person who tests should not quietly implement fixes in production. Keep the roles honest: test, record, hand the finding to the owner, retest after the fix. That is separation of duties (SoD) applied to the review itself, and auditors like to see it.
+The person who builds a control should not be its only tester, and testers should not quietly implement fixes in production. Keep the roles honest: test, record, hand the finding to the owner, retest after the fix. That is separation of duties (SoD) applied to the review itself, and auditors like to see it.
 
 ### Example: the two-day first review
 
@@ -331,74 +335,94 @@ The controls that live in the browser, and how to prove, in a minute, that they 
 
 ### The idea in plain words
 
-Chapter 1 made the argument. This chapter makes it undeniable, because "the browser can't be trusted" is easy to nod at and hard to feel until you have watched a "read-only" field accept a value, or read a "hidden" field's contents, from the console, in front of the people who built the form.
+Chapter 1 explains why the browser cannot be trusted. Demonstrate it safely to the team who built the form by reading a hidden field or changing a read-only one. This helps them distinguish client-side controls from server-side enforcement. Two facts underpin the demonstration:
 
-The goal is not to break anything. It is to **prove a negative**: that a UI policy or client script, on its own, stops nothing on the server. Once a team has seen that once, they design differently.
-
-Two facts make the demonstration quick:
-
-1. **The data is already in the browser.** If a field is on the form, even hidden, its value was sent to the page. You are not stealing it; you are reading what the server already handed over.
-2. **Client-side state is yours to change.** The form's read-only, mandatory and visible states are JavaScript, held in an object (`g_form`) you can call. A UI policy sets them; you can set them back. <a href="#ref-17">[17]</a> <a href="#ref-18">[18]</a>
+1. **The data is already in the browser.** If a field's value has been sent to the browser, hiding the field through a UI policy does not remove that value from the browser.
+2. **Client-side state is yours to change.** Use the JavaScript object `g_form` to reverse the read-only, mandatory and visible states a UI policy sets. <a href="#ref-17">[17]</a> <a href="#ref-18">[18]</a>
 
 ### A note on where this works
 
-These console techniques work on the **classic UI form** (the list-and-form interface), where `g_form` and `GlideAjax` are available in the page's window. The **Service Portal**, the configurable workspaces and the Next Experience UI do not expose `g_form` as a global in the same way, and `GlideAjax` is not available in a Service Portal widget's client scope. That does not make those interfaces safer: the server-side lesson is identical, and the universal test (go around the form entirely, through the Table API or GraphQL) works from any authenticated page. The classic form is simply the clearest place to show the point.
+These techniques use the **classic UI form** (list-and-form interface), where `g_form` and `GlideAjax` are available in the form's window. The **Service Portal**, the configurable workspaces and the Next Experience UI do not expose `g_form` as a global in the same way, and `GlideAjax` is not available in a Service Portal widget's client scope. Those interfaces are not inherently safer: where the caller can reach the Table API or GraphQL, the test bypasses the form. The classic form simply makes the demonstration clearer.
 
-### Proving "hidden" is only hidden
+### Proving "hidden" is merely hidden
 
-A field hidden by a UI policy is still in the form's data. From the browser console on the form:
+A UI policy can hide a field whose value is still in the form's data. With a test record open in the classic UI of a clone, open your browser's developer tools (also known as DevTools). In Chrome or Edge on Windows or Linux, press F12 (or Ctrl+Shift+I); on macOS, press Command+Option+I. In Safari on macOS, enable *Show features for web developers* under *Safari > Settings > Advanced* if needed, then press Command+Option+I to open Web Inspector. Select the *Console* tab. <a href="#ref-281">[281]</a> <a href="#ref-282">[282]</a> <a href="#ref-283">[283]</a>
+
+The examples use the top-level console with the classic form inside `gsft_main`. If the console is in the form's own frame or the form is open directly, omit the prefix. If neither works, check the form and console context. ServiceNow's client-side *JavaScript Executor* is another option where available: Ctrl+Alt+Shift+J or Ctrl+Shift+J on Windows (unconfirmed on Linux); try Control+Shift+J on macOS (mixed reports). Omit `gsft_main.` when the executor runs in the form's context. This book's console examples use the browser console instead. <a href="#ref-284">[284]</a> <a href="#ref-285">[285]</a> <a href="#ref-286">[286]</a>
+
+For this read-only demonstration, replace `u_hr_only_note` with the actual name of a field on your test form that is hidden by a UI policy. Enter the following expression and press Enter:
 
 ```javascript
-// READ-ONLY demonstration. Run on a classic UI form, in a clone, on a TEST record.
-// Does the "hidden" field's value exist in the browser? (Yes, if it is on the form.)
-g_form.getValue('u_hr_only_note');     // returns the value the server sent
-// For a reference field in the classic UI, inspect g_form.getDisplayBox(fieldName) if available.
+gsft_main.g_form.getValue('u_hr_only_note');
+// For a reference field, inspect gsft_main.g_form.getDisplayBox(fieldName) if available.
 ```
 
-If that returns the note, the UI policy hid a value the browser already had. The honest fix is a field-level read ACL so the server never sends it to users who should not see it.
+If that returns the note to a user who should not be able to read it, the UI policy hid a value the browser already had. The fix is a field-level read ACL so that ACL-enforcing access paths do not send it to users denied read access. Check custom call surfaces too (Chapter 9).
 
-The same value is reachable without the form at all, which is the more important demonstration because it does not depend on the classic UI. Chapter 10 and Appendix B show the Table API and GraphQL versions; both return the field to anyone the ACLs allow, form or no form.
+Where the relevant API permits the read, the value can be retrieved without the form, so the test does not depend on the classic UI. Chapters 10 and 11 and Appendix B show the Table API and GraphQL versions, which bypass client-side configuration such as UI policies.
 
 ### Neutralising a UI policy or client script in the browser
 
-A UI policy made a field read-only, or mandatory, or hidden. You can set it back, because those are just client-side states:
+A UI policy can make a field read-only, mandatory or hidden, but you can change those form states locally because they are just client-side states. Use the actual field names on your test form. For the read-only demonstration, choose a field whose apparent read-only state is set by a UI policy or client script, not by its dictionary configuration. Check the dictionary's *Read only option* first (Chapters 1 and 14), and leave the server-side controls in place. <a href="#ref-289">[289]</a> <a href="#ref-290">[290]</a>
+
+Consider the following examples:
 
 ```javascript
 // Undo client-side field states from the console (classic UI, clone, test record).
-g_form.setReadOnly('u_amount', false);    // a UI-policy "read-only" field becomes editable
-g_form.setMandatory('u_reason', false);   // a UI-policy "mandatory" field becomes optional
-g_form.setDisplay('u_hr_only_note', true); // a hidden field becomes visible
+// A UI-policy "read-only" field becomes editable.
+gsft_main.g_form.setReadOnly('u_amount', false);
+// A UI-policy "mandatory" field becomes optional.
+gsft_main.g_form.setMandatory('u_reason', false);
+// A hidden field becomes visible.
+gsft_main.g_form.setDisplay('u_hr_only_note', true);
 ```
 
-You have not changed any record. You have shown that the "read-only", "mandatory" and "hidden" states are suggestions the browser is free to ignore. A client script that enforced a rule ("you may not set priority to 1 unless...") can be neutralised the same way: the script ran once, in your browser, and you can simply set the value afterwards with `g_form.setValue(...)`, or never trigger the script at all.
+So far, you have changed only the form's client-side states, without explicitly saving the record. But you have shown that the "read-only", "mandatory" and "hidden" states are suggestions the browser is free to ignore. A rule enforced only by a client script ("you may not set priority to 1 unless...") is also a client-side restriction. Depending on when the script runs, you may be able to change the value afterwards with `gsft_main.g_form.setValue(...)` or avoid triggering the script. Setting a value can also retrigger an onChange client script, which may have server-side side effects, so use a test record in a clone and check the actual behaviour. <a href="#ref-18">[18]</a>
 
-The decisive step is the next one: **save, and see whether the server cares.**
+The decisive step is the next one: **try to save the record, and see whether the server cares.** Record the original value, make a distinct test change to the previously hidden or read-only field, then execute the following command in the browser console:
 
 ```javascript
 // Now attempt to save the change the UI policy was "preventing".
-g_form.save();
+gsft_main.g_form.save();
 ```
 
-- If the save **succeeds**, the browser restriction did not prevent that server-side change for this user. The effective server-side controls did not deny it. This is a finding: add a write ACL (and, if the field should be read-only to everyone on the form regardless, a data policy, which also applies to imports and APIs).
-- If the save **fails** with an access error, a server-side control has denied the tested operation. Confirm which ACL or other control caused the denial. The UI policy was not the security boundary. Good, and now documented.
+Reload the record or retrieve it through an authorised independent path and compare its value with the original and the intended change.
 
-That single save is the experiment. It converts "we think it's fine" into "we tested it, and here is what happened."
+- If the intended change **persists** when this user should not have been allowed to make it, the server-side controls did not prevent it. This is a finding: add or correct a write ACL to enforce the intended permissions. If the field should be read-only regardless of the user, consider a data policy, an appropriate dictionary read-only option or other server-side validation (Chapters 1 and 14). <a href="#ref-287">[287]</a> <a href="#ref-289">[289]</a>
+- If the server **explicitly denies** the change and the read-back confirms it did not persist, identify the ACL or other control responsible for the denial. The UI policy was not the security boundary.
+- If the change **does not persist** but there is no explicit server-side denial, investigate whether a client script prevented submission, the server rejected the change, or another process reverted it. An apparently successful save or a failed submission alone does not prove that the expected security control is working.
 
 ### Reading a field's value is not the same as needing the form
 
-The strongest version of the demonstration skips the form. Because the record and field are protected (or not) by ACLs, you can request the record directly and see exactly what your account may read, regardless of any UI policy anywhere. That is Chapter 10's Table API test and Chapter 11's GraphQL test. Run the console version for the live "aha", and the API version for the finding you put in the report, because the API version does not depend on the classic UI and matches how an attacker would actually do it.
+For a test that does not depend on the form, request the record directly and see what your account may read, subject to the effective ACLs and other controls. Chapter 10 covers the Table API test and Chapter 11 the GraphQL test. The console version is useful for a live demonstration. Where the same exposure can be reproduced through an API, include that result in the findings report, as it demonstrates that the exposure does not depend on the classic UI and reflects how an attacker might access the data directly. Document vulnerabilities specific to individual access paths separately.
+
+### Client-side GlideRecord: another route around the form
+
+The classic UI offers a third route: the client-side `GlideRecord` API. It is not supported in scoped applications, but using scoped applications for new development does not necessarily eliminate this access path from the instance. Where the API is available, it can be called through the browser console independently of the application's own client scripts. Based on my own observation in the Brazil release, `gsft_main.GlideRecord` uses GlideAjax with `AJAXGlideRecord` as the processor. This may change in future releases. <a href="#ref-267">[267]</a> <a href="#ref-268">[268]</a> The documented methods include insertion and deletion, so consider integrity as well as confidentiality. ServiceNow documents a high security risk if this path does not enforce ACL validation and recommends setting `glide.script.secure.ajaxgliderecord` to `true`. Confirm the effective value and follow the preparation and testing guidance in Chapter 14 before changing this non-revertible setting. Custom GlideAjax Script Includes still need their own controls: enforce the caller's record and field permissions or separately authorise a narrowly defined privileged operation (Chapter 9). <a href="#ref-267">[267]</a> <a href="#ref-268">[268]</a> <a href="#ref-269">[269]</a>
+
+One qualification matters: ServiceNow documents that AJAXGlideRecord ignores `sys_class_name`, `sys_id` and `sys_domain` for ACL checks. This is a field-check exception, not evidence that a denied record becomes readable. Choose a different field for the protected marker in a field-level test; a record identifier can still be used to check that the intended test record came back. <a href="#ref-268">[268]</a>
+
+**Example: the inspection schedule that wasn't protected on every path.** Harborline's facilities security team stored inspection schedules on a restricted table. Its testers found that the list and Table API both refused a receptionist's test account. A legacy AJAXGlideRecord configuration nevertheless returned a synthetic inspection record through the browser. The form and REST tests had missed a separate route. The team inventoried legitimate callers, fixed affected code and ACLs, then tested the recommended hardening setting in a clone before adoption. The receptionist could still submit requests but could no longer retrieve the inspection record.
+
+**Prove the boundary.** In a cleaned clone, prepare two synthetic records in a test table such as `u_security_test`, with a string field `u_protected_marker` holding the harmless value `RATTLE-ACL-TEST`. An authorised test account should have read access to both records and the marker; a restricted test account should be able to read the first record but neither its protected marker nor the second record. Confirm those intended permissions independently. 
+
+Run the Appendix B read-only probe separately against each known record under each test account, in separate test-account sessions where possible. The authorised account is the positive control: both records and markers must be returned. For the restricted test account the permitted record should be returned without the marker, and the restricted record should not be returned. 
+
+Inspect the raw network response too: if a value reaches the browser but the wrapper hides it, it has already been disclosed.
+
+An unavailable constructor or a failed request whose cause you cannot establish is inconclusive. An empty result is also inconclusive without a successful positive control. As an authorised administrator, verify the property independently: a test that returns the expected permitted and denied results demonstrates combined effective protection for the tested cases, not which control denied access. Never disable the property to manufacture a failing test. Chapter 14 describes the preparation required before hardening. <a href="#ref-269">[269]</a> <a href="#ref-278">[278]</a>
 
 ### Example: the approval amount that wasn't locked
 
-Harborline's purchase form made the *approved amount* read-only for requesters with a UI policy; only approvers were meant to set it. In a clone, on a test request, a requester-role tester set `g_form.setReadOnly('u_approved_amount', false)`, typed a new number, and saved. A subsequent read-back confirmed the new value persisted. The field had no write ACL; the only thing stopping a requester from approving their own amount was a browser state they could flip in one line. The fix was a write ACL restricting the field to the approver role, plus a business rule that rejected changes to the amount after approval. The UI policy stayed for the normal user experience.
+Harborline's purchase form made the *approved amount* read-only for requesters with a UI policy; only approvers were meant to set it. In a clone, on a test request, a requester-role tester ran `gsft_main.g_form.setReadOnly('u_approved_amount', false)` in the console, typed a new number, and saved. A subsequent read-back confirmed the new value persisted. The field had no write ACL; the only thing stopping a requester from approving their own amount was a browser state they could flip in one line. The fix was a write ACL restricting the field to the approver role, plus a business rule that rejected changes to the amount after approval. The UI policy stayed for the normal user experience.
 
 ### How to test it
 
-1. On a classic UI form in a clone, pick each field a UI policy or client script hides, locks or makes mandatory.
-2. From the console, read hidden values (`g_form.getValue`), and flip locked/mandatory states (`setReadOnly`, `setMandatory`, `setDisplay`).
-3. Make the change the client control was "preventing" and `g_form.save()`.
-4. Reload or retrieve the record through an authorised independent path; record whether the intended field change actually persisted. If it did, the expected server control failed.
-5. Repeat the read, from the Table API (Chapter 10) and GraphQL (Chapter 11), to show the finding independently of the classic UI.
+1. In a clone, identify fields on a classic UI form that client controls hide, lock or make mandatory, and distinguish UI-only locking from the dictionary's read-only options. Record the original values and the intended permissions.
+2. From the console, read hidden values (`gsft_main.g_form.getValue`), and flip locked/mandatory states (`gsft_main.g_form.setReadOnly`, `gsft_main.g_form.setMandatory`, `gsft_main.g_form.setDisplay`).
+3. Make the change the client control was preventing, then run `gsft_main.g_form.save()` in the console.
+4. Reload or retrieve the record through an authorised independent path and record whether the intended field change actually persisted. If a change that should have been denied persisted, the expected server control failed. If it did not persist, identify the cause before drawing a conclusion.
+5. Repeat the read through the Table API (Chapter 10) and GraphQL (Chapter 11), where available, to test independently of the classic UI. Separately test AJAXGlideRecord in the classic UI (Appendix B). Record the results for each access path.
 
 Appendix B collects these commands with the safety rules in one place.
 
@@ -407,6 +431,7 @@ Appendix B collects these commands with the safety rules in one place.
 - **Relying on a UI policy to protect a sensitive field,** with no field ACL behind it.
 - **Client-side-only validation** of amounts, dates or states that matter, with nothing server-side.
 - **"Read-only" fields that drive downstream actions** (approvals, badge access) and have no write ACL.
+- **Confusing a UI policy's read-only state with the dictionary's *Read only option*.** The field can look the same but have different server-side enforcement.
 - **Assuming Service Portal or workspace is safer** because `g_form` is not a console global there; the API route is identical.
 
 ::: {.tip}
@@ -414,7 +439,7 @@ Appendix B collects these commands with the safety rules in one place.
 
 *"How would you convince a team that UI policies aren't security?"*
 
-"I'd show them, on a test record in a clone. On the form, I read a 'hidden' field with g_form.getValue, which proves the value was sent to the browser anyway. Then I flip a 'read-only' field with g_form.setReadOnly(false), change it, and save. If read-back confirms the change persisted, the only thing that was protecting that field was a browser state I changed in one line, so it was never protected. Then I read the same field straight from the Table API to show it doesn't even need the form. The fix is always server-side: a field ACL for authorisation, server-side validation or a data policy for integrity. After that demo, teams stop asking me to 'just hide it'."
+"I'd show them, on a test record in a clone. On the form, I read a 'hidden' field with `gsft_main.g_form.getValue`, which proves the value was sent to the browser anyway. Then I flip a 'read-only' field with `gsft_main.g_form.setReadOnly` using the field name and `false`, change it, and save. If read-back confirms that a change which should have been denied persisted, the browser state was not backed by effective server-side enforcement. I also test the field through the Table API to see whether the exposure exists independently of the form. The fix is server-side: a field ACL for authorisation, and appropriate validation, a data policy or a dictionary read-only option for integrity. Once the team sees the demonstration, they're less likely to ask me to 'just hide it'."
 :::
 
 ::: {.security}
@@ -459,17 +484,17 @@ The guest user is a real account (often `guest`), with whatever roles and criter
 
 ### The widget exposures: a cautionary tale worth knowing in full
 
-The most instructive public-door story on the platform is the Service Portal widget data exposure that became public in 2023, because default public widgets, combined with permissive ACL configurations, created a widespread exposure. <a href="#ref-116">[116]</a>
+The Service Portal widget incident disclosed in 2023 illustrates this risk: widgets that were public by default combined with permissive ACL configurations to expose data on numerous instances. <a href="#ref-116">[116]</a>
 
-Service Portal widgets are small server-plus-client components. Some ship with ServiceNow, and a few, notably **Simple List** and **Unordered List**, are marked **Public** out of the box and are designed to return record data when given a table and field names. Security researcher Aaron Costello showed that where an instance had a public portal and an access control on a sensitive table that specified no role, no condition and no script, the guest user could use the public widget to read that table's data without logging in. Later reporting estimated that a large share of instances were unintentionally exposing some data this way, and that the widget pattern dated back to 2015. The reporting also described changes made to the widget code in 2023. <a href="#ref-116">[116]</a> <a href="#ref-211">[211]</a>
+Service Portal widgets are small server-plus-client components. Some ship with ServiceNow, and a few, notably **Simple List** and **Unordered List**, are marked *Public* out of the box and are designed to return record data when given a table and field names. Security researcher Aaron Costello showed that where an instance had a public portal and an access control on a sensitive table that specified no role, no condition and no script, the guest user could use the public widget to read that table's data without logging in. Later reporting estimated that a large share of instances were unintentionally exposing some data this way, and that the widget pattern dated back to 2015. The reporting also described changes made to the widget code in 2023. <a href="#ref-116">[116]</a> <a href="#ref-211">[211]</a>
 
-Three details make it a perfect teaching case:
+Three aspects of the incident are particularly instructive:
 
 1. **It was default.** The widgets were public by default; nobody had to turn anything on.
 2. **It combined with the "empty ACL passes" behaviour** (Chapter 6): at the time, an ACL with no role, condition or script could grant access even to guests. From Xanadu onward, genuinely empty ACLs do not grant access; other applicable rules may still grant it. <a href="#ref-01">[1]</a> <a href="#ref-14">[14]</a>
 3. **The fix involved configuration and vendor-provided widget changes.** ServiceNow added a check (`hasPublicAccess()`) so that the widget verifies the `public` role is explicitly applied, and customers could also unmark the widgets' *Public* flag, add a role not held by guest to the relevant ACLs, or add a `gs.isLoggedIn()` check. There were also clones of the widgets to find (for example in the widget clone list) that needed the same treatment. <a href="#ref-116">[116]</a> <a href="#ref-119">[119]</a>
 
-The lesson is not "Simple List is dangerous". It is that **a public front end plus a permissive ACL equals unauthenticated data access**, and that both halves are configuration you own. A later round of the same researcher's work found that many knowledge bases remained exposed, partly because permissive Knowledge User Criteria could allow access, and some public widgets never received the ACL change, so the combination still needs checking today. <a href="#ref-117">[117]</a> <a href="#ref-118">[118]</a> <a href="#ref-116">[116]</a>
+The risk extends beyond Simple List: **a public front end plus a permissive ACL equals unauthenticated data access**. Both halves are configuration you own. A later round of the same researcher's work found that many knowledge bases remained exposed, partly because permissive Knowledge User Criteria could allow access, and some public widgets never received the ACL change, so the combination still needs checking today. <a href="#ref-117">[117]</a> <a href="#ref-118">[118]</a> <a href="#ref-116">[116]</a>
 
 ### The front-door checklist
 
@@ -500,7 +525,7 @@ A read-only starting audit:
 ```javascript
 // READ-ONLY front-door audit. Lists public configuration worth reviewing.
 // Run in a clone or with a role elevated only for the session. Does not modify inspected records; emits diagnostic logs.
-(function () {
+function auditFrontDoor() {
     function line(msg) { gs.info('[front door] ' + msg); }
 
     // 1. Public Service Portal widgets.
@@ -538,7 +563,7 @@ A read-only starting audit:
         p.addActiveQuery(); p.query();
         while (p.next()) { line('Public page: ' + p.getValue('page') + ' active=' + p.getValue('active')); }
     }
-})();
+}
 ```
 
 **Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. A candidate is a lead, not a verdict: inspect its security attributes and decision type, and test the effective access. Empty ACLs (no roles, conditions, scripts or security attributes) cannot themselves grant access on Xanadu and later; historical releases could permit them. A failed empty Allow-If ACL does not prove the object is inaccessible. Run the audit in a clone or with session-only elevation where authorised. Its output identifies potentially exposed resources, so treat it as sensitive information and keep it within the security team. Confirm the field names and role relationships in your release's dictionary, and use Instance Scan and Security Center as complementary checks.
@@ -590,7 +615,7 @@ A UI page has three parts, and each one is a door:
 | **Client script** | In the browser | Not a boundary (Chapter 1); concatenating values into the page's HTML creates browser-side XSS |
 | **Processing script** | On the server, when the page's form is submitted | Trusts posted fields; writes with plain `GlideRecord`; no anti-forgery token |
 
-Three facts about Jelly explain most of what follows:
+Three features of Jelly matter for security:
 
 1. **It writes values directly into the page.** `${expression}` inserts a value during *phase one* of rendering; `$[expression]` inserts it during *phase two*. Tags prefixed `j:` and `g:` run in phase one, and `j2:` and `g2:` in phase two. If the value came from a user (a field, a URL parameter, a name) and is not escaped for where it lands, it becomes part of the page's code. <a href="#ref-126">[126]</a>
 2. **`<g:evaluate>` is server-side script, running as the requesting user.** It is as powerful as any Script Include. A plain `GlideRecord` inside it ignores ACLs (idea 4), so the page shows whatever the script fetches, regardless of what the viewer may read. <a href="#ref-125">[125]</a> <a href="#ref-203">[203]</a>
@@ -611,7 +636,7 @@ Both should be `true`, and both are in the Security Center's hardening checks (C
 - **The wrong escaping for the context.** HTML escaping is right for plain text in the page body. Avoid putting untrusted text directly into a `<script>` block or an inline event handler such as `onclick`. Where embedding data in JavaScript is unavoidable, put it only in a quoted data value and use the appropriate JavaScript encoding (`${JS:expression}` in Jelly); HTML escaping alone does not protect that context. Nor does escaping make an unsafe URL safe: validate the URL against the allowed schemes and destinations before encoding it for an `href`. <a href="#ref-133">[133]</a> <a href="#ref-127">[127]</a>
 - **The client script rebuilding HTML.** A UI page's client script that does `element.innerHTML = '<b>' + value + '</b>'` bypasses Jelly's escaping entirely; the browser parses the value as markup. Use `textContent`, or build elements, instead.
 
-The pattern to avoid, and its safe form:
+Compare the unsafe pattern with the safer alternative:
 
 ```xml
 <!-- UNSAFE: a URL parameter written into HTML and into a script, unescaped -->
@@ -644,7 +669,7 @@ Because `sysparm_` parameters reach the page, every UI page that reads one is an
 - **IDOR.** The page takes a record's `sys_id` from the URL and shows it: `gr.get(RP.getParameterValue('sysparm_id'))`. A user who changes the identifier sees someone else's record. With plain `GlideRecord`, no ACL stands in the way.
 - **Encoded-query injection.** The page passes a parameter into `addEncodedQuery()`. ServiceNow's encoded queries have their own syntax, including `^NQ` (a new OR-ed query), so a crafted parameter can widen a narrow query to the whole table. Build queries with `addQuery(field, operator, value)` on validated values, never by passing a user's string into `addEncodedQuery()`.
 
-The fix for all three is the same as for any call surface (Chapter 9): treat parameters as hostile, validate them, read data with `GlideRecordSecure` (or explicitly enforce both record and relevant field read permissions), and escape on the way out.
+All three require the same controls as other call surfaces (Chapter 9): treat parameters as hostile, validate them, read data with `GlideRecordSecure` (or explicitly enforce both record and relevant field read permissions), and escape on the way out.
 
 ### Door 3: the processing script trusts the form
 
@@ -699,7 +724,7 @@ A read-only starting audit:
 ```javascript
 // READ-ONLY Jelly audit. Flags UI pages and UI macros worth a closer look.
 // Run in a clone or with a role elevated only for the session. Does not modify inspected records; emits diagnostic logs.
-(function () {
+function auditJelly() {
     function line(msg) { gs.info('[jelly] ' + msg); }
 
     // 1. The two escaping properties (both should be true).
@@ -751,10 +776,10 @@ A read-only starting audit:
     m.orderBy('name');
     m.query();
     while (m.next()) { scan('UI macro', m.getValue('name'), m.getValue('xml')); }
-})();
+}
 ```
 
-**Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. As its output identifies potentially vulnerable pages, treat it as sensitive information and keep it with the security team. Every flag is a *lead*, not a verdict: reading a URL parameter is normal, and a plain `GlideRecord` is fine for data the viewer may legitimately see in full. Each flag needs the direct-reach, marker and identifier tests above to confirm. It also flags out-of-box pages; narrow it to your own scopes or to records with customer updates to keep the list manageable. Field names on `sys_security_acl` differ by release, wildcard ACLs are not counted, and ServiceNow's own Instance Scan security checks should run alongside it.
+**Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. As its output identifies potentially vulnerable pages, treat it as sensitive information and keep it with the security team. Every flag is a *lead*, not a verdict: reading a URL parameter is normal, and a plain `GlideRecord` is fine for data the viewer may legitimately see in full. Each flag needs the direct-reach, marker and identifier tests above to confirm. It also flags out-of-the-box pages; narrow it to your own scopes or to records with customer updates to keep the list manageable. Field names on `sys_security_acl` differ by release, wildcard ACLs are not counted, and ServiceNow's own Instance Scan security checks should run alongside it.
 
 ### Common mistakes
 
@@ -804,15 +829,25 @@ An **access control list (ACL)** is a rule in `sys_security_acl` that secures so
 
 An ACL defines, in combination:
 
-- **An object and operation.** For records, the table with the field set to None (table-level), or a table and field (`table.field`), and an operation such as read, write, create or delete. `incident` is a table ACL; `incident.*` secures fields on that table. `*` is the wildcard table, while `*.*` is the catch-all field rule.
-- **Decision type.** Allow-If or Deny-Unless.
-- **Applies to.** An optional filter, where supported, that determines which records the ACL applies to. <a href="#ref-14">[14]</a> <a href="#ref-30">[30]</a> <a href="#ref-239">[239]</a>
+- **An object and operation.** For records, the table with the field set to *None* (table-level), or a table and field (`table.field`), and an operation such as read, write, create or delete. `incident` is a table ACL; `incident.*` secures fields on that table. `*` is the wildcard table, while `*.*` is the catch-all field rule.
+- ***Decision type*.** *Allow-If* or *Deny-Unless*.
+- ***Applies to*.** An optional filter, where supported, that determines which records the ACL applies to. <a href="#ref-14">[14]</a> <a href="#ref-30">[30]</a> <a href="#ref-239">[239]</a>
 - **Roles.** Zero or more. If roles are specified, the user must satisfy at least one of them, subject to the administrator behaviour below.
 - **A condition.** An optional data condition the record must meet.
 - **A script.** An optional server-side script that must evaluate to allow.
 - **Security attributes.** Applicable contextual or identity restrictions that must be satisfied.
 
-For an Allow-If ACL, all configured permission criteria must pass, subject to the Admin overrides setting. Applicable Deny-Unless ACLs are evaluated first and none may deny access; an Allow-If rule cannot override such a denial. A genuinely empty ACL cannot grant access on Xanadu and later. <a href="#ref-23">[23]</a> <a href="#ref-01">[1]</a> <a href="#ref-14">[14]</a> <a href="#ref-239">[239]</a>
+For an Allow-If ACL, all configured permission criteria must pass, subject to the *Admin overrides* setting. Applicable Deny-Unless ACLs are evaluated first and none may deny access; an Allow-If rule cannot override such a denial. A genuinely empty ACL cannot grant access on Xanadu and later. <a href="#ref-23">[23]</a> <a href="#ref-01">[1]</a> <a href="#ref-14">[14]</a> <a href="#ref-239">[239]</a>
+
+### Why GlideRecord does not automatically enforce ACLs
+
+An employee may be allowed to request a new badge, but not to create their own approval records, edit the security team's fulfilment tasks or assign access zones directly. An authorised server-side business rule triggered by the request can legitimately need to create associated records even when it runs in the employee's session. If it uses GlideRecordSecure for every operation, the employee's ACLs may deny necessary internal writes. Giving the employee those direct table permissions merely to make the process work would be the wrong fix.
+
+Plain server-side GlideRecord permits controlled internal work without automatically enforcing the executing identity's record and field ACLs. It does not change the current identity to the System User, nor does it remove every other applicable platform control, such as scope restrictions or business rules. ServiceNow Support illustrates a server-side approval action that can update an approval despite a field write ACL denying the executing user. The historical Developer Blog also discusses when to use the two APIs; see the availability note at the end of the book. This is an architectural reason for the distinction, not a claim about the API's original historical motivation. GlideRecordSecure enforces standard ACLs, with query ACL enforcement an explicit opt-in (Chapter 8). <a href="#ref-203">[203]</a> <a href="#ref-220">[220]</a> <a href="#ref-265">[265]</a> <a href="#ref-266">[266]</a> <a href="#ref-270">[270]</a>
+
+A mechanical replacement can have another consequence. ServiceNow documents that GlideRecordSecure sets non-writable field values to null when attempting a database write; by default, the column-level create check uses the write check. Do not assume the entire operation will fail cleanly if one field is not writable. Where a business operation must apply all intended changes or none, explicitly check permissions for the proposed record and field operations before writing, validate the complete change, and verify the resulting records. Permission checks alone do not make a multi-record operation atomic. Regression-test existing callers when changing the API, especially those that create or update related records. <a href="#ref-203">[203]</a>
+
+**Two different contracts.** For reading or editing records as the caller, prefer GlideRecordSecure, or explicitly enforce the relevant record and field permissions. Where an independently authorised business operation requires internal privilege, use narrowly constrained server code: authorise the requester and operation; derive the permitted destination and values from trusted data; bound the operation; and return no internal data the caller is not entitled to receive. Do not accept an unrestricted table, field, query or destination from the caller. Test that permitted requests complete and refused requests produce neither unauthorised work nor disclosure. Document the exception; plain GlideRecord is a lead for review, not a verdict. The authority to request an operation is not the authority to perform every database operation necessary to fulfil it. Chapter 18 describes how a privileged service can become a confused deputy. <a href="#ref-16">[16]</a> <a href="#ref-203">[203]</a> <a href="#ref-265">[265]</a> <a href="#ref-266">[266]</a>
 
 ### The evaluation order
 
@@ -831,13 +866,11 @@ The table-level fallback for CRUD operations with only wildcard ACLs matching de
 
 **Deny-Unless: what happens if nothing allows?** Deny-Unless rules take precedence; one applicable denial blocks the access that those rules govern. If they pass, a matching Allow-If still has to grant permission. There is an important distinction: ServiceNow's Brazil documentation also describes a default grant when a Deny-Unless passes and no Allow-If matches. That is not the same as a matching Allow-If that fails, nor does it bypass other applicable security checks. Configure an explicit positive permission where intended, rather than relying on this documented exception, and verify the important cases in a clone: a failing Deny-Unless, a passing Deny-Unless with a granting or failing Allow-If, and a passing Deny-Unless with no matching Allow-If. <a href="#ref-23">[23]</a> <a href="#ref-14">[14]</a>
 
-**Applies to is not Data Condition.** The former limits which records the rule governs; the latter is a permission test on a rule that already applies. Suppose Harborline wants only its major incident coordinators to edit Priority 1 incidents, while ordinary incidents keep their normal write permissions. A Deny-Unless ACL with *Applies to* selecting Priority 1 and a coordinator role requirement can impose that extra restriction on the intended records, subject to the effective administrator and other security checks. Putting Priority 1 in the *Data Condition* instead, on a Deny-Unless that covers all incidents, can deny ordinary incidents too because that condition fails on them. Check the effective rules and test both populations, with and without the coordinator role. <a href="#ref-14">[14]</a> <a href="#ref-239">[239]</a>
+***Applies to* is not *Data Condition*.** The former limits which records the rule governs; the latter is a permission test on a rule that already applies. Suppose Harborline wants only its major incident coordinators to edit Priority 1 incidents, while ordinary incidents keep their normal write permissions. A Deny-Unless ACL with *Applies to* selecting Priority 1 and a coordinator role requirement can impose that extra restriction on the intended records, subject to the effective administrator and other security checks. Putting Priority 1 in the *Data Condition* instead, on a Deny-Unless that covers all incidents, can deny ordinary incidents too because that condition fails on them. Check the effective rules and test both populations, with and without the coordinator role. <a href="#ref-14">[14]</a> <a href="#ref-239">[239]</a>
 
-**Admin overrides is not an administrator-deny switch.** With the override selected, an administrator normally passes that ACL without satisfying its individual restrictions; the special `nobody` role takes precedence. Clearing the override makes the normal checks relevant, but administrators ordinarily pass role checks anyway; a data condition, script or other applicable requirement may still restrict them. Multiple ACLs can complicate this: with `glide.security.admin.override.accessterm` false (or absent), disabling the override on one ACL for a field can disable the effective override on the others. With the property true, override evaluation is per access term. ServiceNow documents true as the default for new instances, false for upgrades. Confirm the actual setting, test with an administrator and a non-administrator, and do not change it without assessing the resulting access. <a href="#ref-239">[239]</a> <a href="#ref-240">[240]</a>
+***Admin overrides* is not an administrator-deny switch.** With the override selected, an administrator normally passes that ACL without satisfying its individual restrictions; the special `nobody` role takes precedence. Clearing the override makes the normal checks relevant, but administrators ordinarily pass role checks anyway; a data condition, script or other applicable requirement may still restrict them. Multiple ACLs can complicate this: with `glide.security.admin.override.accessterm` false (or absent), disabling the override on one ACL for a field can disable the effective override on the others. With the property true, override evaluation is per access term. ServiceNow documents true as the default for new instances, false for upgrades. Confirm the actual setting, test with an administrator and a non-administrator, and do not change it without assessing the resulting access. <a href="#ref-239">[239]</a> <a href="#ref-240">[240]</a>
 
 ### Two behaviours that can produce unintended access
-
-Two configuration facts cause most accidental "yes" answers.
 
 **1. Empty ACLs: historical and current behaviour differ.** In releases before Xanadu, an empty ACL could grant access, including to guests. This was central to the 2023 widget exposures (Chapter 4). From Xanadu, ACLs with no roles, conditions, scripts or security attributes are non-permissive. That does not mean an empty Allow-If ACL vetoes another eligible Allow-If grant. A missing ACL is different again: ServiceNow documents a grant when nothing matches, although default ACLs ordinarily cover record operations. <a href="#ref-14">[14]</a> When enabled, the property `glide.security.empty_acl.popup_window.enabled` blocks form-based attempts to save empty or invalid ACLs and displays a warning to configure appropriate restrictions. The value must be the exact lowercase `true` (`True` is treated as false), and the High Security plugin (`com.glide.high_security`) must be installed and active for this property to work. Disabling the property does not restore the old permissive evaluation behaviour. <a href="#ref-01">[1]</a> Inspect migrated and explicit allow rules instead of assuming a role-free ACL is always unsafe.
 
@@ -858,7 +891,7 @@ Together these say: **start closed, and specify permissions deliberately.** Expl
 | `processor` | A processor endpoint |
 | `ui_page` | A UI page |
 
-The existence of the `client_callable_script_include` and `graphql` types matters: they mean you can, and should, put an ACL in front of those call surfaces, not just rely on what the code does inside. <a href="#ref-29">[29]</a> <a href="#ref-30">[30]</a>
+The `client_callable_script_include` and `graphql` ACL types let you protect those call surfaces with an ACL rather than relying solely on what the code does inside. <a href="#ref-29">[29]</a> <a href="#ref-30">[30]</a>
 
 ### Who can change ACLs
 
@@ -876,7 +909,7 @@ During an earlier project, a Harborline developer loosened a read ACL so a refer
 2. **Find empty ACLs** on sensitive tables (the audit in Chapter 4 lists them). Each is a lead.
 3. **Test as a low-privilege user.** Pick sensitive tables and try to read and write them through the list and the Table API (Chapter 10). Server-side authorisation decides, not the menu.
 4. **Check who can edit ACLs** and whether `security_admin` is elevated and monitored.
-5. **Inspect effective rules, not just ACL names.** Use Show ACL Execution Plan and Debug Security Rules; test allowed and denied records, inherited fields, wildcard rules, Applies to, Data Condition and decision types. Confirm Admin overrides and access-term evaluation separately. <a href="#ref-238">[238]</a> <a href="#ref-15">[15]</a> <a href="#ref-239">[239]</a> <a href="#ref-240">[240]</a>
+5. **Inspect effective rules, not just ACL names.** Use *Show ACL Execution Plan* and *Debug Security Rules*; test allowed and denied records, inherited fields, wildcard rules, *Applies to*, *Data Condition* and decision types. Confirm *Admin overrides* and access-term evaluation separately. <a href="#ref-238">[238]</a> <a href="#ref-15">[15]</a> <a href="#ref-239">[239]</a> <a href="#ref-240">[240]</a>
 
 ### Common mistakes
 
@@ -891,7 +924,7 @@ During an earlier project, a Harborline developer loosened a read ACL so a refer
 
 *"Walk me through how a ServiceNow ACL decides access."*
 
-"For record operations, ServiceNow evaluates table ACLs first, then field ACLs, from the most specific to the least specific within each level. Access to a field requires permission at both levels. At a matching specificity, one successful Allow-If rule can satisfy the allow decision and stop further searching within that level, but passing a table ACL does not bypass field-level security. Applicable Deny-Unless restrictions must also pass. Roles, conditions, security attributes, scripts and Admin overrides matter. Before Xanadu, empty ACLs could permit access; now a genuinely empty ACL cannot itself grant access. Check whether another rule grants access and whether a passing Deny-Unless has no matching Allow-If. The default-mode property governs the wildcard-only table CRUD fallback, not every ACL. Confirm effective access with low-privilege testing, and check query-time protections separately." <a href="#ref-30">[30]</a> <a href="#ref-15">[15]</a> <a href="#ref-23">[23]</a> <a href="#ref-01">[1]</a> <a href="#ref-24">[24]</a>
+"For record operations, ServiceNow evaluates table ACLs first, then field ACLs, from the most specific to the least specific within each level. Access to a field requires permission at both levels. At a matching specificity, one successful Allow-If rule can satisfy the allow decision and stop further searching within that level, but passing a table ACL does not bypass field-level security. Applicable Deny-Unless restrictions must also pass. Roles, conditions, security attributes, scripts and *Admin overrides* matter. Before Xanadu, empty ACLs could permit access; now a genuinely empty ACL cannot itself grant access. Check whether another rule grants access and whether a passing Deny-Unless has no matching Allow-If. The default-mode property governs the wildcard-only table CRUD fallback, not every ACL. Confirm effective access with low-privilege testing, and check query-time protections separately." <a href="#ref-30">[30]</a> <a href="#ref-15">[15]</a> <a href="#ref-23">[23]</a> <a href="#ref-01">[1]</a> <a href="#ref-24">[24]</a>
 :::
 
 ::: {.security}
@@ -929,7 +962,7 @@ A custom table is often created by **extending** an existing table (for example 
 - **A generous parent ACL reaches the child.** If a base table has a permissive read ACL, every table extending it may inherit that read. Review from the **base table down**: a weak rule high in the hierarchy can expose descendants that rely on it, but more specific effective rules or other security checks may restrict access.
 - **A child with no table ACLs of its own** relies on applicable inherited or wildcard table rules. On an allow-by-default instance, the wildcard-only CRUD fallback can be permissive; this does not eliminate field checks or other access restrictions.
 
-So the review question for a custom table is not only "what are its ACLs?" but "which rules are effective, what does it inherit, and what happens at wildcard fallback?" Check parent-table queries too: Security Data Filters on a child do not automatically filter the parent (Chapter 8). <a href="#ref-22">[22]</a> <a href="#ref-24">[24]</a> <a href="#ref-238">[238]</a>
+When reviewing a custom table, check which ACLs are effective, which it inherits and what happens at wildcard fallback. Check parent-table queries too: security data filters on a child do not automatically filter the parent (Chapter 8). <a href="#ref-22">[22]</a> <a href="#ref-24">[24]</a> <a href="#ref-238">[238]</a>
 
 ### Custom fields: the field ACL most people forget
 
@@ -937,7 +970,7 @@ When someone adds a field such as `u_national_id` or `u_salary_band` to a table,
 
 For example, a user with `itil` may be allowed to read `incident` (field None), but a restrictive effective `incident.*` read ACL with an additional role requirement may prevent the user from reading `u_salary_band` even though that new field has no explicit ACL. Inspect the effective rules, including applicable Deny-Unless restrictions; a count of exact ACL names cannot answer this question. <a href="#ref-23">[23]</a> <a href="#ref-30">[30]</a> <a href="#ref-238">[238]</a>
 
-This is a common field-exposure pattern: a sensitive custom field on a broadly readable table, hidden on the form by a UI policy (which, as Chapter 3 showed, protects nothing), with no field ACL behind it. If the applicable field rules permit the read, the value may appear in lists, exports and API responses that include the field, regardless of the form layout.
+This is a common field-exposure pattern: a sensitive custom field on a broadly readable table, hidden by a UI policy but not protected by a field ACL (Chapter 3). If the applicable field rules permit the read, the value may appear in lists, exports and API responses that include the field, regardless of the form layout.
 
 ### Example: the custom "background check" field
 
@@ -956,7 +989,7 @@ A read-only audit to surface leads:
 ```javascript
 // READ-ONLY: list custom tables and whether they have any table-level read ACL of their own.
 // No exact table ACL is a lead: review inherited and wildcard table rules. Run in a clone.
-(function () {
+function auditCustomTableACLs() {
     function line(m) { gs.info('[custom tables] ' + m); }
     var t = new GlideRecord('sys_db_object');
     t.addEncodedQuery('nameSTARTSWITHu_^ORnameSTARTSWITHx_');
@@ -973,7 +1006,7 @@ A read-only audit to surface leads:
         var n = acl.next() ? parseInt(acl.getAggregate('COUNT'), 10) : 0;
         line(name + ' — active table read ACLs: ' + n + (n === 0 ? '  <-- relies on inheritance/default' : ''));
     }
-})();
+}
 ```
 
 **Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. It counts active, exact-name table read ACLs, not field or inherited ACLs. Zero is a lead, not proof of a gap; a positive count does not establish correct access. Review inherited rules, wildcard fallback, decision types and effective access using a low-privilege test. As the output identifies custom tables that warrant closer security review, treat it as sensitive information and keep it within the security team. Confirm the field names and query conventions against your release's dictionary.
@@ -1016,7 +1049,7 @@ A read-only audit to surface leads:
 
 The ACLs in Chapters 6 and 7 decide whether a user may *see a value*. But a determined user can often learn a value without ever seeing it, by observing **how the system responds to queries**: how many records match, whether a filter returns anything, how a list total changes. If the only thing protecting a table is a data condition or a script in its read ACL, the *count* of matching rows may still be exposed, and a count is an answer. <a href="#ref-115">[115]</a>
 
-This is **inference**, and it is the basis of the vulnerability ServiceNow fixed as **CVE-2025-3648**, nicknamed **Count(er) Strike** and published by Varonis in 2025. The vulnerable pattern was a table protected only by data or script conditions in its ACLs (not by roles): a user who could not open the records could still cause the platform to report how many matched a filter, and by filtering one field at a time, even one character at a time, reconstruct hidden values from the counts. The record list said "37 matching" even though the user could open none of them, and "37" was the leak. <a href="#ref-114">[114]</a> <a href="#ref-115">[115]</a> <a href="#ref-230">[230]</a> <a href="#ref-231">[231]</a>
+This is **inference**, and it is the basis of the vulnerability ServiceNow fixed as **CVE-2025-3648**, nicknamed **Count(er) Strike** and published by Varonis in 2025. The vulnerable pattern was a table protected only by data or script conditions in its ACLs (not by roles): a user who could not open the records could still cause the platform to report how many matched a filter, and by filtering one field at a time, even one character at a time, reconstruct hidden values from the counts. A list reporting "37 matching" disclosed the count even though the user could open none of the records. <a href="#ref-114">[114]</a> <a href="#ref-115">[115]</a> <a href="#ref-230">[230]</a> <a href="#ref-231">[231]</a>
 
 ### The newer ACL mechanisms
 
@@ -1024,17 +1057,17 @@ ServiceNow provides query-time controls as well as separate Deny-Unless authoris
 
 | Mechanism | What it does | Where to use it |
 |---|---|---|
-| **Query ACLs** | Control who may *query* on a field, with operations `query_match` (match operators such as equality, inequality, membership and emptiness) and `query_range` (other operators, including ranges, contains and sorting). Failing restricts those query capabilities | Fields where a user may legitimately see their own row but should not be able to probe others' by range, such as salary |
+| **query ACLs** | Control who may *query* on a field, with operations `query_match` (match operators such as equality, inequality, membership and emptiness) and `query_range` (other operators, including ranges, contains and sorting). Failing restricts those query capabilities | Fields where a user may legitimately see their own row but should not be able to probe others' by range, such as salary |
 | **Security data filters (SDF)** | Where enforced, filter out restricted rows within the query, before counting or returning them | Tables where the *existence* of a row is itself sensitive |
 | **Deny-Unless ACLs** | Deny if an applicable mandatory restriction fails; passing allows further evaluation (see Chapter 6 for the no-matching-Allow-If case); not a query-time row filter | Restrictions that other Allow-If rules must not override |
 
-The key idea: a plain read ACL decides whether you can see a value; a **query ACL** decides whether you can *ask questions* about it; a **security data filter**, where enforced, decides whether the row is even counted; and a **deny-unless ACL** is an additional mandatory authorisation rule, not a substitute for query-time filtering. For data where the number of matching records is itself a secret, you need the query-time controls, not just a read ACL. A manual record canRead() or field canRead() check is not equivalent to a query-time Security Data Filter; verify which APIs apply the relevant filter. <a href="#ref-21">[21]</a> <a href="#ref-22">[22]</a> <a href="#ref-23">[23]</a> <a href="#ref-28">[28]</a> <a href="#ref-203">[203]</a>
+These controls answer different questions: a plain read ACL decides whether you can see a value; a **query ACL** decides whether you can *ask questions* about it; a **security data filter**, where enforced, decides whether the row is even counted; and a **Deny-Unless ACL** is an additional mandatory authorisation rule, not a substitute for query-time filtering. For data where the number of matching records is itself a secret, you need the query-time controls, not just a read ACL. A manual record canRead() or field canRead() check is not equivalent to a query-time security data filter; verify which APIs apply the relevant filter. <a href="#ref-21">[21]</a> <a href="#ref-22">[22]</a> <a href="#ref-23">[23]</a> <a href="#ref-28">[28]</a> <a href="#ref-203">[203]</a>
 
 ServiceNow's documentation notes that, where query ACL enforcement is active and no query ACL is defined for a field, the system falls back to the standard read access on the column through the `*.*` ACL. Add appropriate query ACLs deliberately for sensitive fields; do not assume query ACL enforcement in custom code (GlideRecordSecure query ACLs are opt-in). <a href="#ref-21">[21]</a> <a href="#ref-203">[203]</a>
 
-**Before and after the query.** In the documented pre-query read ACL check, the platform can evaluate the user's roles but does not yet have the contents of individual records. Record-dependent conditions and scripts are evaluated when the records are available, after the query. A user may therefore be allowed to query while being denied the value of a particular record. These checks differ from a Security Data Filter, which restricts the database query itself. Test whether a user can infer information from counts even when the actual fields or rows are withheld. <a href="#ref-14">[14]</a> <a href="#ref-21">[21]</a> <a href="#ref-22">[22]</a>
+**Before and after the query.** In the documented pre-query read ACL check, the platform can evaluate the user's roles but does not yet have the contents of individual records. Record-dependent conditions and scripts are evaluated when the records are available, after the query. A user may therefore be allowed to query while being denied the value of a particular record. These checks differ from a security data filter, which restricts the database query itself. Test whether a user can infer information from counts even when the actual fields or rows are withheld. <a href="#ref-14">[14]</a> <a href="#ref-21">[21]</a> <a href="#ref-22">[22]</a>
 
-**A child-table filter does not automatically secure its parent.** Security Data Filters are combined with the query and with one another using AND. They are enforced by default in documented paths, including GlideRecordSecure, GlideRecordSandbox and GlideAggregateSandbox; explicitly enable them for user-facing queries outside the default enforcement paths as appropriate. ServiceNow also documents a difference from ACL inheritance: a filter configured on a child table does not restrict those records when queried through its parent table. Review appropriate filters on both tables. <a href="#ref-22">[22]</a> <a href="#ref-28">[28]</a>
+**A child-table filter does not automatically secure its parent.** security data filters are combined with the query and with one another using AND. They are enforced by default in documented paths, including GlideRecordSecure, GlideRecordSandbox and GlideAggregateSandbox; explicitly enable them for user-facing queries outside the default enforcement paths as appropriate. ServiceNow also documents a difference from ACL inheritance: a filter configured on a child table does not restrict those records when queried through its parent table. Review appropriate filters on both tables. <a href="#ref-22">[22]</a> <a href="#ref-28">[28]</a>
 
 ### Where this bites: sensitive, low-cardinality data
 
@@ -1051,7 +1084,7 @@ For these, protect the question, not just the answer.
 
 Harborline restricted the salary field on a user table with a read ACL that used a condition ("you may read your own"). A tester, as a basic user, could not open anyone else's record, but could filter the list by salary ranges and read the match count, narrowing a named colleague's salary to a tight band in a dozen queries. Nothing in the list showed a value; the counts did. The fix added a `query_range` query ACL on the salary field so that only roles that legitimately analyse pay could issue range queries, and a security data filter so that rows the user could not read were not counted. The read ACL stayed; the new controls closed the inference path in the tested interfaces. The team also checked the applicable query operators, API enforcement and the parent table, rather than assuming those controls covered every access path.
 
-**Example: the parent table nobody counted.** Harborline extended Task for a sensitive staff welfare case type. Its child-table filter excluded cases outside the reader's authorised population, and tests of the child list showed the expected count. But the inherited reporting surface on Task had no corresponding Security Data Filter for those child records. A synthetic case's presence changed the count on an authorised tester's Task report even though the tester could not open the case. The team added appropriate parent-table filtering to exclude restricted child rows without hiding ordinary tasks from their intended users, retained the child filter and ACLs, and verified both tables with positive and negative test accounts. A filter on the leaf alone was not the boundary. <a href="#ref-22">[22]</a>
+**Example: the parent table nobody counted.** Harborline extended Task for a sensitive staff welfare case type. Its child-table filter excluded cases outside the reader's authorised population, and tests of the child list showed the expected count. But the inherited reporting surface on Task had no corresponding security data filter for those child records. A synthetic case's presence changed the count on an authorised tester's Task report even though the tester could not open the case. The team added appropriate parent-table filtering to exclude restricted child rows without hiding ordinary tasks from their intended users, retained the child filter and ACLs, and verified both tables with positive and negative test accounts. A filter on the leaf alone was not the boundary. <a href="#ref-22">[22]</a>
 
 ### How to test it
 
@@ -1064,7 +1097,7 @@ Harborline restricted the salary field on a user table with a read ACL that used
 
 - **Protecting the value but not the count.** A read ACL alone leaves inference open.
 - **Assuming a role-free, record-dependent ACL protects counts** on sensitive tables; this was the historical Count(er) Strike pattern. A role-free ACL is not inherently insecure.
-- **Assuming the patch is enough.** Verify the patch and hardening level independently, and apply appropriate query ACLs and Security Data Filters to sensitive fields and tables.
+- **Assuming the patch is enough.** Verify the patch and hardening level independently, and apply appropriate query ACLs and security data filters to sensitive fields and tables.
 - **Filtering only a child table,** or assuming a custom query enforces the filter. Test the parent and every relevant interface.
 - **Forgetting GRC and security data,** where existence is the secret (see *Show Your Work*).
 
@@ -1073,7 +1106,11 @@ Harborline restricted the salary field on a user table with a read ACL that used
 
 *"What was Count(er) Strike, and how do you defend against inference?"*
 
-"CVE-2025-3648, 'Count(er) Strike', was a data-inference issue Varonis reported in 2025: tables protected only by data or script conditions in their ACLs, with no role, could leak data through record counts. A user who couldn't open any record could filter one field at a time and read the match count, rebuilding hidden values from the numbers. ServiceNow's answer was to evaluate before counting: query ACLs, which control who can even issue match or range queries on a field; security data filters, which exclude restricted rows within the query where enforced; and deny-unless ACLs as an additional authorisation safeguard, not a counting filter. So for sensitive, low-cardinality data I don't just add a read ACL; I also add a query ACL and a security data filter, and I test by trying to infer a value from counts as a low-privilege user, including through the parent table and the relevant query interfaces."
+"CVE-2025-3648, 'Count(er) Strike', was a data-inference issue Varonis reported in 2025: tables protected only by data or script conditions in their ACLs, with no role, could leak data through record counts. A user who couldn't open any record could filter one field at a time and read the match count, rebuilding hidden values from the numbers. 
+
+"ServiceNow's answer was to evaluate before counting: query ACLs, which control who can even issue match or range queries on a field; security data filters, which exclude restricted rows within the query where enforced; and Deny-Unless ACLs as an additional authorisation safeguard, not a counting filter. 
+
+"So for sensitive, low-cardinality data I don't just add a read ACL; I also add a query ACL and a security data filter, and I test by trying to infer a value from counts as a low-privilege user, including through the parent table and the relevant query interfaces."
 :::
 
 ::: {.security}
@@ -1087,27 +1124,27 @@ Harborline restricted the salary field on a user table with a read ACL that used
 
 # Part V: The call surface
 
-The endpoints a user can call directly: client-callable scripts, REST, GraphQL and AI agents. Each is a public API; each lives or dies by whether it enforces the caller's access.
+The endpoints a user can call directly: client-callable scripts, REST, GraphQL and AI agents. Treat each as an API exposed to its permitted callers, with server-side authorisation at every entry point.
 
 ## 9. Client-callable Script Includes and GlideAjax
 
 ::: {.terms}
-**Acronyms in this chapter.** **ACL:** access control list. **API:** application programming interface. **UI:** user interface. **GraphQL:** a query language for APIs, described in Part V and Appendix A. **ID:** identifier. **JSON:** JavaScript Object Notation. **REST:** representational state transfer.
+**Acronyms in this chapter.** **ACL:** access control list. **API:** application programming interface. **UI:** user interface. **GraphQL:** a query language for APIs, described in Part V and Appendix A. **ID:** identifier. **JSON:** JavaScript Object Notation. **REST:** representational state transfer. **PDI:** personal developer instance.
 :::
 
 ::: {.question}
-**The question:** Why is every client-callable Script Include a public API, and how do you test whether yours leak data or let users do things they should not?
+**The question:** Why should every client-callable Script Include be treated as an API, and how do you test whether yours leak data or let users do things they should not?
 :::
 
 ### The idea in plain words
 
 A **client-callable Script Include** is server-side code that the browser may invoke through **GlideAjax**. It exists so a form can ask the server a question ("what is this user's manager?") without a page reload. The trap is in the name "client-callable": it does not mean "callable by this one form". It means **callable independently of the form by an eligible caller who passes the applicable invocation controls.** An eligible caller can invoke it independently from the browser console and supply different parameter values from the ones the form normally sends. A public Script Include may even permit a guest caller, subject to the applicable security controls. <a href="#ref-17">[17]</a> <a href="#ref-212">[212]</a> <a href="#ref-29">[29]</a>
 
-So every client-callable Script Include is a small API, and the third of the ten ideas applies: design and secure it as one. The form that "uses" it is irrelevant; the method is reachable directly.
+Design and secure each client-callable Script Include as a small API (the third of the ten ideas). Where access permits, its methods can be invoked independently of the form.
 
 ### How it is called, including from the console
 
-A Script Include is client-callable when it extends `AbstractAjaxProcessor` and has the *Client callable* box ticked. Methods whose names start with an underscore are treated as private and are not callable from the client; other exposed methods are candidates for invocation, subject to the Script Include's access, scope and invocation controls. The caller passes `sysparm_name` to choose the method and any other `sysparm_` parameters it needs: <a href="#ref-17">[17]</a> <a href="#ref-136">[136]</a> <a href="#ref-212">[212]</a> <a href="#ref-29">[29]</a>
+A Script Include is client-callable when it extends `AbstractAjaxProcessor` and has the *Glide AJAX enabled* (or *Client callable*, depending on the release) box ticked. Methods whose names start with an underscore are treated as private and are not callable from the client; other exposed methods are candidates for invocation, subject to the Script Include's access, scope and invocation controls. The caller passes `sysparm_name` to choose the method and any other `sysparm_` parameters it needs: <a href="#ref-17">[17]</a> <a href="#ref-136">[136]</a> <a href="#ref-212">[212]</a> <a href="#ref-29">[29]</a>
 
 ```javascript
 // From the browser console on a classic UI page (clone, test data).
@@ -1132,7 +1169,7 @@ A third issue is public access. `isPublic()` returning true can permit unauthent
 
 ### The fix, and the ACL you can add
 
-Use `GlideRecordSecure`, enforce use-case authority, validate parameters and return only necessary fields. Review the required client-callable Script Include invocation ACL (type `client_callable_script_include`) and its roles; do not rely on client-callable status or authentication alone. Keep privacy restricted unless public access is explicitly required. <a href="#ref-203">[203]</a> <a href="#ref-29">[29]</a> <a href="#ref-212">[212]</a> <a href="#ref-213">[213]</a>
+For operations within the caller’s data permissions, use `GlideRecordSecure` or explicit record and field ACL checks. If a separately authorised internal operation requires plain GlideRecord, apply Chapter 6’s narrow contract. In either case, enforce use-case authority, validate parameters and return only necessary fields. Review the required client-callable Script Include invocation ACL (type `client_callable_script_include`) and its roles; do not rely on client-callable status or authentication alone. Keep privacy restricted unless public access is explicitly required. <a href="#ref-203">[203]</a> <a href="#ref-29">[29]</a> <a href="#ref-212">[212]</a> <a href="#ref-213">[213]</a>
 
 ### Example: the lookup that returned whole user records
 
@@ -1141,7 +1178,7 @@ Harborline's visitor-management form used a client-callable `HostLookupAjax` to 
 ### How to test it
 
 1. **List active client-callable Script Includes** and scan their scripts for leads (the audit below).
-2. **For each, call it from the console** as a low-privilege user, with unexpected parameters: another user's sys_id, a different table name, a broad encoded query. Does it return data the account should not see?
+2. **Review each method before calling it.** Classify any potential writes, external calls and other side effects. In a cleaned clone, use approved read-only methods or safe test substitutes with synthetic data and unexpected parameters: another test user's sys_id, a different test table name, a broad encoded query limited to test fixtures. Does it return data or cause an effect the account should not be able to obtain? Never invoke an unbounded or destructive method merely to test its reachability.
 3. **Check for `GlideRecordSecure`.** Plain `GlideRecord` in a client-callable method is a lead to test hard.
 4. **Check `isPublic`.** If true, test the method unauthenticated.
 5. **Record** each method that returns too much, or honours a client-supplied table/query, and fix it in code plus, where sensitive, a Script Include ACL.
@@ -1150,7 +1187,7 @@ A read-only audit (also used in *Designing Within the Walls*):
 
 ```javascript
 // READ-ONLY: list client-callable Script Includes and flag risky patterns. Run in a clone.
-(function () {
+function auditClientCallableScriptIncludes() {
     var si = new GlideRecord('sys_script_include');
     si.addQuery('client_callable', true);
     si.addActiveQuery();
@@ -1166,33 +1203,133 @@ A read-only audit (also used in *Designing Within the Walls*):
                 ' [' + si.getDisplayValue('sys_scope') + '] ' +
                 (flags.length ? 'FLAGS: ' + flags.join(', ') : 'no obvious flags'));
     }
-})();
+}
 ```
 
-**Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. Its output identifies potential weaknesses in your call surface and should therefore be kept within the security team. The regular expressions are coarse: plain `GlideRecord` can be safe in a method that returns nothing sensitive, and the absence of a flag is not a clean bill of health, because logic can be indirect or obfuscated. Treat each flag as a lead and confirm by calling the method as a low-privilege user. Pair this with Instance Scan's own checks.
+**Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. Its output identifies potential weaknesses in your call surface and should therefore be kept within the security team. The regular expressions are coarse: plain `GlideRecord` can be justified for a narrowly authorised operation that returns no unauthorised data and causes no unauthorised writes or other side effects. The absence of a flag is not a clean bill of health, because logic can be indirect or obfuscated. Treat each flag as a lead and confirm by reviewing the method and, where safe, testing it as a low-privilege user against synthetic test records. For destructive or otherwise unsafe methods, review the call path and use a harmless substitute. Pair this with Instance Scan's own checks.
+
+### Global business rules: the forgotten function library
+
+A global business rule is one with *Table* set to *Global* (`sys_script.collection=global`), not simply a business rule in the Global application scope. It can define reusable server-side functions that permitted business rules, Script Includes, server-side UI actions, scheduled scripts and reference qualifier or dynamic filter logic can call. For example, in a disposable test instance, create a uniquely named global business rule under *System Definition > Business Rules*, with *Table* set to *Global*, in the Global application scope. Leave *Active* selected, expose the *Advanced* script editor, and initially leave *Client callable* off. Use a function with no data access or side effects (choose a unique function name if this one already exists):
+
+```javascript
+function rattleTestFunction() {
+    return 'RATTLE-TEST';
+}
+// In a separate trusted server script in the same scope:
+// gs.info(rattleTestFunction());
+```
+
+The *Accessible from* setting controls application-scope reachability; a caller in another permitted scope must use the appropriate scope-qualified name. Scope access is not user authorisation. ServiceNow recommends considering on-demand Script Includes instead of these legacy global functions, because they are loaded only when needed, and documents that global business rules do not support domain separation. Review data access across authorised domains. <a href="#ref-271">[271]</a> <a href="#ref-212">[212]</a>
+
+***Client callable* is a different door.** The function does not become browser JavaScript. Client-originated scripted filter or query expressions can invoke eligible business rules marked *Client callable* in the sandbox, subject to the evaluator, release and other controls. 
+
+For a harmless test, create a separate synthetic table with a string field `u_test_marker` and two records, one with the value `RATTLE-TEST` and one with a different value. Give both test accounts the necessary read access to these harmless test records. First confirm the ordinary literal filter and the trusted server-side function call work. 
+
+Where the legacy script sandbox evaluator is already in use, compare the test filter `u_test_marker=javascript:rattleTestFunction()` with the *Client callable* flag on and off for this test-only rule. A successful evaluation should select the matching test record, not the other one. 
+
+The flag does not act as a role-based invocation ACL. Evaluate caller authorisation and data permissions separately. Delete the test artefacts after the experiment. 
+
+Legacy AJAXEvaluate is another entry point if enabled; do not enable it for testing. Disabling AJAXEvaluate does not remove the filter-expression mechanism. 
+
+The sandbox restricts direct database APIs and disallows insert, update and delete operations within it; a flag does not make a destructive function executable. Script Includes invoked through *Sandbox enabled* execute outside the sandbox in their application scope. Inspect indirect data access, side effects and the authority of those helpers as well. <a href="#ref-272">[272]</a> <a href="#ref-273">[273]</a> <a href="#ref-274">[274]</a>
+
+Do not confuse the business rule flag with the two Script Include settings. From Xanadu, *Glide AJAX enabled* alone does not make a Script Include callable in the sandbox; *Sandbox enabled* does. Upgrades from Washington DC or earlier can carry both flags forward. Guarded script is more restrictive than the script sandbox evaluator; exemptions route matching expressions to the latter. Neither an invocation flag nor an exemption supplies business authorisation. Chapter 14 explains how to assess impact before hardening. <a href="#ref-272">[272]</a> <a href="#ref-275">[275]</a> <a href="#ref-276">[276]</a>
+
+Guarded script supports only specified APIs and suitably configured *Sandbox enabled* Script Includes. Do not assume it accepts an arbitrary client-callable global function. A refused filter may reflect the flag, scope restrictions, an evaluator rejection or another control; check the incompatible-script records and errors as well as the positive controls. Do not weaken the sandbox or create an exemption merely to make this experiment work. If full guarded-script enforcement refuses the expression, record the result honestly and retain the trusted-server control. <a href="#ref-275">[275]</a> <a href="#ref-276">[276]</a> <a href="#ref-279">[279]</a>
+
+**Look at shipped code too.** In one out-of-the-box personal developer instance (PDI) I examined, there were 69 active global business rules: 28 with *Client callable* true, 30 explicitly false, and 11 grouped as empty (displayed as false). This is an observation of one PDI, not a universal release baseline. One active rule named `deleteAllRecords` was not marked client-callable (the grouped value was empty). Its function accepted a table name, queried the table with plain GlideRecord without a filter, attempted each returned row's deletion and incremented a counter without checking the Boolean deletion result. There was no explicit authorisation check inside the function. Its existence is not itself a vulnerability: what matters is whether an untrusted caller can reach its operations through a poorly constrained trusted component, and what other controls apply. Never invoke a destructive helper or change its client-callable flag to prove a point. <a href="#ref-220">[220]</a> <a href="#ref-271">[271]</a> <a href="#ref-272">[272]</a>
+
+**Example: the harmless cleanup button.** At Harborline, a custom housekeeping Script Include let a facilities coordinator request cleanup of expired staging records. The original code passed an unrestricted caller-supplied target to a privileged reusable helper. Static review identified a much broader capability than the request was meant to permit. In a clone, the team substituted a harmless recorder for destructive work and tested disallowed targets. The fix was a fixed destination, a validated expiry condition, explicit housekeeping permission and a separately approved cleanup job. No destructive call was needed to establish the unsafe contract.
+
+**Inventory the global functions, not just custom ones.** Run this read-only audit as an authorised reviewer in a clone. It lists active global business rules, their record identifiers, raw callable and scope-access values and review leads; it never invokes any discovered function.
+
+```javascript
+function auditGlobalBusinessRules() {
+    var br = new GlideRecord('sys_script');
+    var fields = ['collection', 'active', 'name', 'script',
+        'client_callable', 'access', 'sys_scope', 'sys_id'];
+    if (!br.isValid()) {
+        gs.warn('[global BR] Table unavailable; audit not run.');
+        return;
+    }
+    for (var k = 0; k < fields.length; k++) {
+        if (!br.isValidField(fields[k])) {
+            gs.warn('[global BR] Missing field: ' + fields[k] +
+                '; audit not run.');
+            return;
+        }
+    }
+    br.addQuery('collection', 'global');
+    br.addQuery('active', true);
+    br.orderBy('name');
+    br.query();
+    while (br.next()) {
+        var script = br.getValue('script') || '';
+        var callable = br.getValue('client_callable');
+        var access = br.getValue('access') || '(empty)';
+        var flags = [];
+        if (callable === '1' || callable === 'true')
+            flags.push('client callable');
+        if (callable === null || callable === '')
+            flags.push('callable flag empty; verify');
+        if (/new\s+(global\.)?GlideRecord\s*\(/.test(script))
+            flags.push('plain GlideRecord');
+        if (/\bGlideQuery\b/.test(script))
+            flags.push('GlideQuery; review access');
+        var writes = /\.(insert|update|deleteRecord|deleteMultiple)\s*\(/;
+        var moreWrites = /\.(updateMultiple|insertOrUpdate|insertWithReferences|updateWithReferences)\s*\(/;
+        if (writes.test(script) || moreWrites.test(script))
+            flags.push('possible database write');
+        if (/deleteAllRecords\s*\(/.test(script))
+            flags.push('review destructive helper');
+        if (access === 'public' ||
+            /all application scopes/i.test(br.getDisplayValue('access')))
+            flags.push('cross-scope availability');
+        else if (access !== 'package_private')
+            flags.push('scope access value; verify');
+        gs.info('[global BR] ' + br.getValue('name') +
+            ' id=' + br.getValue('sys_id') +
+            ' [' + br.getDisplayValue('sys_scope') + ']' +
+            ' callable=' + (callable === null || callable === '' ?
+                '(empty)' : callable) + ' access=' + access +
+            ' | ' + (flags.length ? flags.join(', ') : 'review'));
+    }
+}
+```
+
+**Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. Its output identifies potentially sensitive functions, so keep it with the security team. The patterns are leads, not an exhaustive call graph or proof of a vulnerability. The script checks the expected fields before querying; confirm the choice values and the distinction between empty and false flags in your release. An unrecognised scope-access value is a review lead, not evidence of cross-scope access. Trace calls through server scripts, filters, qualifiers, widgets and endpoints, including indirect calls and name collisions. Review who can edit these rules and grant script access. For client-callable functions, test only deliberately harmless functions and synthetic records under permitted and refused identities, including guest where relevant and authorised. Never invoke destructive functions as a negative control.
+
+Migrate custom global helpers to suitably scoped Script Includes where feasible, without carrying a broad client-callable or *Sandbox enabled* flag forward automatically. Review all dependencies before changing or deactivating a rule; shipped rules may have legitimate callers. Turn durable review leads into Instance Scan checks with human triage (Chapter 24).
+
+Separately inventory active Script Includes with *Sandbox enabled* selected on the Script Include list or form, including ones not marked *Glide AJAX enabled*. Map their filter and qualifier callers, access checks, returned data and possible side effects. The earlier client-callable Script Include audit does not list that entire population. <a href="#ref-212">[212]</a> <a href="#ref-272">[272]</a>
 
 ### Common mistakes
 
-- **Plain `GlideRecord`** in a method the browser can reach.
+- **Plain `GlideRecord` without a justified and enforced authorisation contract** in a method the browser can reach.
 - **Accepting a table name, field or encoded query** from the client.
 - **Returning a whole record** serialised, rather than the specific fields the caller needs.
 - **`isPublic: true`** copied from an example.
 - **Unreviewed invocation ACL or privacy settings**, permitting unintended callers.
+- **Overlooking shipped global functions and sandbox-enabled helpers.** Review their actual callers, permissions and side effects without invoking destructive functions.
 
 ::: {.tip}
 **In an interview**
 
-*"Why do you treat client-callable Script Includes as public APIs?"*
+*"Why do you treat client-callable Script Includes as APIs?"*
 
-"Because 'client-callable' means any user who satisfies the invocation ACL and privacy controls can call the method directly from the browser console with any parameters, not just the form that was built to use it. So the two bugs I look for are plain GlideRecord, which ignores ACLs and returns data the caller couldn't otherwise read, where it should be GlideRecordSecure; and trusting parameters, especially a table name, field or encoded query from the client, which turns a lookup into a read-anything tool. I test by calling each method from the console as a low-privilege user with other users' IDs and unexpected parameters and seeing what comes back. The fixes are GlideRecordSecure, strict parameter validation, returning only the needed fields, isPublic false, and a client_callable_script_include ACL so only the right role can call it at all."
+"Because 'client-callable' means any user who satisfies the invocation ACL and privacy controls can call the method directly from the browser console with any parameters, not just the form that was built to use it. I look for two bugs. The first is plain GlideRecord in user-facing record access, where it can return data the caller could not otherwise read and should be GlideRecordSecure or explicitly enforce permissions. The second is trusting parameters, especially a table name, field or encoded query from the client, which can turn a lookup into a read-anything tool. 
+
+"I review each method for side effects first, then test safe calls or harmless substitutes from the console as a low-privilege user with other test users' IDs and unexpected parameters. I check what comes back and what happens on the server. The fixes are GlideRecordSecure, strict parameter validation, returning only the needed fields, isPublic false, and a client_callable_script_include ACL so only the right role can call it at all."
 :::
 
 ::: {.security}
 **The security lens**
 
 - **The console is the test rig.** If you can get data you shouldn't by calling the method from the console, so can anyone with an account.
-- **`GlideRecordSecure` is the default answer at every call surface.** The same question returns in REST and GraphQL.
+- **`GlideRecordSecure` is the default for user-facing record access.** Deliberately privileged internal operations need separately authorised, narrow contracts (Chapter 6). The same question returns in REST and GraphQL.
 - **An ACL on the Script Include is cheap insurance.** Add it to anything that touches sensitive data, regardless of what the code does.
+- **Global functions have their own call surfaces.** Inventory legacy functions and sandbox-enabled helpers, and prove their intended behaviour before changing flags or settings.
 - **Physical angle.** A lookup that returns building, badge or location detail should return the minimum and enforce the caller's ACLs; a chatty host-lookup can map who sits where.
 :::
 
@@ -1208,7 +1345,7 @@ A read-only audit (also used in *Designing Within the Walls*):
 
 ### The idea in plain words
 
-The browser and the form are one way into the data. The web APIs are another, and they do not run the form, the UI policies or the client scripts at all. Two matter most:
+Web APIs provide access to data independently of the form, UI policies and client scripts. Two matter most:
 
 - **The Table API** (`/api/now/table/<table>`): a generic endpoint for eligible tables, subject to authentication, API access policies, table web-service settings, ACLs and other applicable platform controls. It is not limited to fields on a form. <a href="#ref-137">[137]</a>
 - **Scripted REST APIs** (`sys_ws_definition`), with individual resources (`sys_ws_operation`): endpoints you write, with their own scripts. Powerful, and easy to misconfigure.
@@ -1217,11 +1354,11 @@ Because the APIs bypass the form, they are the honest test of what a user can ac
 
 ### The Table API: enumeration and over-exposure
 
-The Table API's generosity is the point and the problem:
+The Table API's broad functionality also creates a security concern:
 
 - **It exposes whole records.** Fields the caller may read can come back, including sensitive custom fields with permissive effective field ACLs (Chapter 7).
 - **It is enumerable.** With any low-privilege credentials, a caller can request table after table (`sys_user`, `sys_user_group`, custom tables, `sys_properties` and so on) to find ones with weak or missing ACLs.
-- **It bypasses client-side form controls, not server controls.** Record and field ACLs, API access policies, Machine Identity Access Controls where applicable, table web-service settings, Security Data Filters and relevant business rules and data policies can affect the outcome. <a href="#ref-137">[137]</a> <a href="#ref-22">[22]</a> <a href="#ref-176">[176]</a>
+- **It bypasses client-side form controls, not server controls.** Record and field ACLs, API access policies, Machine Identity Access Controls where applicable, table web-service settings, security data filters and relevant business rules and data policies can affect the outcome. <a href="#ref-137">[137]</a> <a href="#ref-22">[22]</a> <a href="#ref-176">[176]</a>
 
 The defence is the ACLs (Chapters 6 to 8), plus turning off **web service access** on tables no integration needs (a table-level setting), so the Table API cannot reach them even if an ACL is weak. For long-lived integrations, prefer a purpose-built Scripted REST facade over the Table API (see *Designing Within the Walls*, Chapter 7). <a href="#ref-183">[183]</a>
 
@@ -1229,8 +1366,8 @@ The defence is the ACLs (Chapters 6 to 8), plus turning off **web service access
 
 A Scripted REST resource has two important security switches. The parent API supplies the default ACL selection; a resource can override it. Review the parent API and each resource, including the applicable API access policies and any independent path-based ACLs. <a href="#ref-02">[2]</a> <a href="#ref-03">[3]</a> <a href="#ref-04">[4]</a> The two resource-level switches are: <a href="#ref-166">[166]</a>
 
-- **Requires authentication.** If off, the resource can be called without credentials even if the parent REST service requires an endpoint ACL. Endpoint ACLs of this type are checked for authenticated callers. Sometimes public access is intended; often the switch is left off "for testing" and never turned back on. Subject to other applicable controls, an unauthenticated resource is part of the front door (Chapter 4).
-- **Requires ACL authorization.** With authentication required and this option enabled, endpoint ACLs (type `rest_endpoint`) determine which authenticated callers may invoke the resource. Selecting resource-specific ACLs overrides the parent API's ACL selection; leaving the resource's selection empty uses the parent's ACLs. For either selection, the caller need only satisfy one of the selected ACLs, not all of them. Do not assume that checking *Requires ACL authorization* alone establishes the intended restriction: review the actual ACL selection, including cases where neither the API nor the resource has selected an ACL, and test effective access. <a href="#ref-02">[2]</a> <a href="#ref-03">[3]</a> <a href="#ref-04">[4]</a> Turning off endpoint ACL authorisation removes that gate, not every other platform control. The resource must still enforce its own business authorisation and applicable record and field permissions.
+- ***Requires authentication*.** If off, the resource can be called without credentials even if the parent REST service requires an endpoint ACL. Endpoint ACLs of this type are checked for authenticated callers. Sometimes public access is intended; often the switch is left off "for testing" and never turned back on. Subject to other applicable controls, an unauthenticated resource is part of the front door (Chapter 4).
+- ***Requires ACL authorization*.** With authentication required and this option enabled, endpoint ACLs (type `rest_endpoint`) determine which authenticated callers may invoke the resource. Selecting resource-specific ACLs overrides the parent API's ACL selection; leaving the resource's selection empty uses the parent's ACLs. For either selection, the caller need only satisfy one of the selected ACLs, not all of them. Do not assume that checking *Requires ACL authorization* alone establishes the intended restriction: review the actual ACL selection, including cases where neither the API nor the resource has selected an ACL, and test effective access. <a href="#ref-02">[2]</a> <a href="#ref-03">[3]</a> <a href="#ref-04">[4]</a> Turning off endpoint ACL authorisation removes that gate, not every other platform control. The resource must still enforce its own business authorisation and applicable record and field permissions.
 
 There is a third gate to check: **path-based ACLs**. Where this feature is supported, an ACL can be associated with a URL path and evaluated for requests matching that path, independently of the operation's selected ACLs. ServiceNow documents that path-based ACLs are evaluated for each matching request, including guest requests, and must be satisfied alongside any applicable operation-referenced ACLs. Inventory the applicable paths and ACLs, including their coverage of the parent API and its resources. Confirm expected access with authorised and unauthorised test identities, including guest where relevant. <a href="#ref-216">[216]</a>
 
@@ -1238,7 +1375,7 @@ And then the code, which has the same two bugs as Chapter 9: plain `GlideRecord`
 
 ### Integration identities
 
-An API is only as safe as the identity calling it. The recurring findings:
+Review the identity and permissions of each API caller. Common findings:
 
 - **Shared admin integration users.** One account with `admin`, its password in five systems, is a classic route from a compromised server to the whole instance. One identity per system, web-service-only, least privilege.
 - **Over-broad REST roles.** A user with a blanket REST-API role can reach everything that role allows. Scope integration users to narrow custom roles.
@@ -1294,8 +1431,8 @@ A Harborline integration team built a Scripted REST resource to expose "open inc
 The console `fetch` for the Table API test (uses your current authenticated session) and the read-only resource audit are in Appendix B and *Designing Within the Walls* Chapter 12 respectively; the resource audit:
 
 ```javascript
-// READ-ONLY: Scripted REST resources with authentication or ACL authorization off. Run in a clone.
-(function () {
+// READ-ONLY: Scripted REST resources with authentication or ACL authorisation off. Run in a clone.
+function auditScriptedRESTResources() {
     var op = new GlideRecord('sys_ws_operation');
     op.addActiveQuery();
     op.addEncodedQuery('requires_authentication=false^ORrequires_acl_authorization=false');
@@ -1306,7 +1443,7 @@ The console `fetch` for the Table API test (uses your current authenticated sess
                 ' | auth=' + op.getValue('requires_authentication') +
                 ' aclauth=' + op.getValue('requires_acl_authorization'));
     }
-})();
+}
 ```
 
 **Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. As its output identifies resource records with authentication or ACL authorisation disabled, treat the results as sensitive and investigate each endpoint for potential unintended access. This script checks resource-level switch values only; it does not resolve the effective parent and resource security settings, inspect selected ACLs or scan the resource scripts. Review those separately and test actual access. A resource with *Requires ACL authorization* off may legitimately check roles in its own script, so confirm by calling it; the flag is a lead. Field names on `sys_ws_operation` vary by release; confirm in your dictionary.
@@ -1314,7 +1451,7 @@ The console `fetch` for the Table API test (uses your current authenticated sess
 ### Common mistakes
 
 - **Integration users with `admin`** "to stop the permission errors".
-- **`Requires authentication` off,** left from testing.
+- ***Requires authentication* off,** left from testing.
 - **Plain `GlideRecord`** in resource scripts.
 - **Returning whole records** instead of an allow-listed contract.
 - **Reviewing only REST.** Forgotten SOAP interfaces, roles and credentials can leave the same data open through a different path.
@@ -1326,7 +1463,11 @@ The console `fetch` for the Table API test (uses your current authenticated sess
 
 *"How do you test the REST surface of a ServiceNow instance?"*
 
-"I treat the APIs as the real measure of access, because they skip the form, UI policies and client scripts. As a low-privilege user I sweep the Table API across sensitive tables and see what comes back, which finds weak ACLs and tables that should have web service access turned off. As an integration user I confirm it can reach only what it needs and is nowhere near admin. For Scripted REST I call every resource with no credentials and then as a user who should not have access, expecting the denial appropriate to the policy, not a particular status code. I check intentionally public resources against their permitted audience and data. I review the parent API's default ACL selection, the authentication and ACL authorisation settings on each resource, and the effective endpoint ACL selection. I also scan the scripts for plain GlideRecord and client-supplied table or query parameters. Fixes are ACLs, GlideRecordSecure, allow-listed output, narrow per-system integration identities, and OAuth or mTLS over basic auth."
+"I treat the APIs as the real measure of access, because they skip the form, UI policies and client scripts. As a low-privilege user I sweep the Table API across sensitive tables and see what comes back, which finds weak ACLs and tables that should have web service access turned off. As an integration user I confirm it can reach only what it needs and is nowhere near admin. 
+
+"For Scripted REST I call every resource with no credentials and then as a user who should not have access, expecting the denial appropriate to the policy, not a particular status code. I check intentionally public resources against their permitted audience and data. 
+
+"I review the parent API's default ACL selection, the authentication and ACL authorisation settings on each resource, and the effective endpoint ACL selection. I also scan the scripts for plain GlideRecord and client-supplied table or query parameters. Fixes are ACLs, GlideRecordSecure, allow-listed output, narrow per-system integration identities, and OAuth or mTLS over basic auth."
 :::
 
 ::: {.security}
@@ -1375,23 +1516,23 @@ A custom GraphQL API has three parts, created under **System Web Services > Grap
 2. **Resolvers**, server-side scripts that return the data for a field, usually by querying records.
 3. **Resolver mappings**, which connect a schema field to a resolver. A shortcut, the **`@source` directive**, maps a schema field straight to a GlideRecord field without a separate resolver script, and the **`@defer` directive** lets slow fields load separately. <a href="#ref-139">[139]</a> <a href="#ref-142">[142]</a>
 
-So a GraphQL query arrives at the one endpoint, the framework routes it to the right schema by namespace, and resolvers run to produce each requested field.
+The framework routes a query from the single endpoint to the schema identified by its namespace. Resolvers produce the requested field values.
 
 ### Where the security comes from
 
-This is the whole chapter, and it rhymes exactly with REST and client-callable Script Includes:
+GraphQL requires the same authorisation discipline as REST and client-callable Script Includes:
 
 **1. Resolver code controls record access.** Plain `GlideRecord` does not automatically enforce record or field ACLs. `GlideRecordSecure` enforces standard ACLs for the execution identity, but query ACLs require opt-in and additional data sources or privileged tools need their own controls. <a href="#ref-203">[203]</a>
 
-**2. GraphQL ACLs gate the API and its paths.** ServiceNow has an ACL type `graphql`. On the schema you can set **Requires ACL authorization**, which applies selected GraphQL-type ACLs to the whole API. Or you can leave that off and apply ACLs to specific paths using the **Path ACL depth** setting, where a path ACL is named for the exact path including the application and schema namespaces, for example `/<application>/<schema>/<query>/<field>` (wildcards are not supported, and scripts are not supported on GraphQL-type ACLs). A lower path depth (3 or below) is cheaper to evaluate. These GraphQL ACLs are a gate in front of the schema; they do not, by themselves, enforce record-level access, which is why you still want `GlideRecordSecure` in the resolver. Think of it as two layers: the GraphQL ACL decides whether you may call this part of the schema at all; `GlideRecordSecure` decides which records come back. <a href="#ref-139">[139]</a> <a href="#ref-30">[30]</a>
+**2. GraphQL ACLs gate the API and its paths.** ServiceNow has an ACL type `graphql`. On the schema you can set *Requires ACL authorization*, which applies selected GraphQL-type ACLs to the whole API. Or you can leave that off and apply ACLs to specific paths using the *Path ACL depth* setting, where a path ACL is named for the exact path including the application and schema namespaces, for example `/<application>/<schema>/<query>/<field>` (wildcards are not supported, and scripts are not supported on GraphQL-type ACLs). A lower path depth (3 or below) is cheaper to evaluate. These GraphQL ACLs are a gate in front of the schema; they do not, by themselves, enforce record-level access, which is why user-facing record access in the resolver needs `GlideRecordSecure` or equivalent explicit record and field permission checks. Think of it as two layers: the GraphQL ACL decides whether you may call this part of the schema at all; the resolver must enforce the relevant data permissions and any independent business authorisation. <a href="#ref-139">[139]</a> <a href="#ref-30">[30]</a>
 
-**3. Introspection is off by default, and should stay off in production.** Introspection is GraphQL's self-description: ask the endpoint and it tells you every type, query and field (Appendix A). ServiceNow disables it by default, with two properties under **System Web Services > GraphQL > Properties**: `glide.graphql.introspection_enabled` for scripted schemas and `glide.graphql.glide_record_schema.introspection_enabled` for the built-in GlideRecord schema, both defaulting to false. ServiceNow's documentation says plainly not to use introspective queries in production, and in current releases an introspection request requires the `graphql_schema_admin` role. Leaving introspection off means an attacker cannot simply ask the endpoint for a map of everything it exposes. <a href="#ref-140">[140]</a> <a href="#ref-141">[141]</a>
+**3. Introspection is off by default, and should stay off in production.** Introspection is GraphQL's self-description: ask the endpoint and it tells you every type, query and field (Appendix A). ServiceNow disables it by default, with two properties under *System Web Services > GraphQL > Properties*: `glide.graphql.introspection_enabled` for scripted schemas and `glide.graphql.glide_record_schema.introspection_enabled` for the built-in GlideRecord schema, both defaulting to false. ServiceNow's documentation says plainly not to use introspective queries in production, and in current releases an introspection request requires the `graphql_schema_admin` role. Leaving introspection off means an attacker cannot simply ask the endpoint for a map of everything it exposes. <a href="#ref-140">[140]</a> <a href="#ref-141">[141]</a>
 
 **4. Guest access is possible.** ServiceNow notes that the GraphQL API can work for **guest users** in the base system. That puts GraphQL on the front-door checklist (Chapter 4): confirm whether an unauthenticated caller can reach the endpoint and what a guest query returns. <a href="#ref-214">[214]</a> <a href="#ref-138">[138]</a>
 
 ### The access-control wrinkle, stated plainly
 
-Because every query goes to one URL, you cannot protect GraphQL by protecting an endpoint path the way you might a REST resource. Access control has to come from inside: the GraphQL ACLs (whole-API or per-path), and the resolver using `GlideRecordSecure`. A schema whose resolvers use plain `GlideRecord` and which has no GraphQL ACLs is, in effect, a read endpoint for whatever those resolvers query, available to anyone who can reach the endpoint. That is the GraphQL version of the Table-API-with-weak-ACL problem.
+Because every query goes to one URL, you cannot protect GraphQL by protecting an endpoint path the way you might a REST resource. Access control has to come from inside: the GraphQL ACLs (whole-API or per-path), and the resolver enforcing record and field permissions or a separately authorised, narrowly defined business operation. A schema whose resolvers use plain `GlideRecord` with no effective permission or business-authorisation checks and which has no GraphQL ACLs can become a read endpoint for whatever those resolvers return, available to otherwise eligible callers. That is the GraphQL version of the Table-API-with-weak-ACL problem.
 
 ### Denial of service and query cost
 
@@ -1399,7 +1540,7 @@ GraphQL's flexibility is also a resource risk: a client can ask for deeply neste
 
 ### Example: the schema that returned more than the component needed
 
-Harborline built a Workspace component backed by a scripted GraphQL schema to show "my open cases". The first version used plain `GlideRecord` in the resolvers and had no GraphQL ACLs, because "the component only asks for the user's own cases". In a review, a tester posted a query to `/api/now/graphql` by hand, as a basic user, asking the same schema for other users' cases and for fields the component never displayed, and got them, because nothing enforced the caller's access; the component's restraint was client-side. The fix changed the resolvers to `GlideRecordSecure`, narrowed the schema to the fields the component used, and added a GraphQL ACL requiring an internal role. Introspection was confirmed off. The component worked unchanged; the schema stopped being a general read tool.
+Harborline built a workspace component backed by a scripted GraphQL schema to show "my open cases". The first version used plain `GlideRecord` in the resolvers and had no GraphQL ACLs, because "the component only asks for the user's own cases". In a review, a tester posted a query to `/api/now/graphql` by hand, as a basic user, asking the same schema for other users' cases and for fields the component never displayed, and got them, because nothing enforced the caller's access; the component's restraint was client-side. The fix changed the resolvers to `GlideRecordSecure`, narrowed the schema to the fields the component used, and added a GraphQL ACL requiring an internal role. Introspection was confirmed off. The component worked unchanged; the schema stopped being a general read tool.
 
 ### How to test it
 
@@ -1416,7 +1557,7 @@ A read-only audit to find the schemas and flag resolver patterns:
 ```javascript
 // READ-ONLY: list GraphQL scripted schemas and flag resolvers using plain GlideRecord. Run in a clone.
 // Table/field names for GraphQL schemas and resolvers vary by release; confirm in your dictionary.
-(function () {
+function auditGraphQL() {
     function line(m) { gs.info('[graphql] ' + m); }
 
     var sch = new GlideRecord('sys_graphql_schema');
@@ -1447,7 +1588,7 @@ A read-only audit to find the schemas and flag resolver patterns:
      'glide.graphql.glide_record_schema.introspection_enabled'].forEach(function (p) {
         line('Property ' + p + ' = ' + gs.getProperty(p, '(unset -> default false)'));
     });
-})();
+}
 ```
 
 **Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. It inventories your GraphQL surface and flags resolvers that use plain GlideRecord, identifying potential authorisation weaknesses. Keep the output with the security team. Schema and resolver table names differ between releases, so a "not found" means check the dictionary, not that there is nothing there; inspect the schemas from the GraphQL UI if the tables differ. A resolver using plain `GlideRecord` is a lead to confirm by posting a query as a low-privilege user, because a resolver might query only non-sensitive reference data. Confirm introspection and property names against your release.
@@ -1466,17 +1607,21 @@ A read-only audit to find the schemas and flag resolver patterns:
 
 *"How does security work for ServiceNow's GraphQL, and how would you test it?"*
 
-"Everything goes to one endpoint, /api/now/graphql, and schemas are separated by namespace, so you can't secure it by locking a URL path. Security comes from inside, in two layers. GraphQL-type ACLs gate the API or specific paths, set with Requires ACL authorization or Path ACL depth on the schema. And the resolvers decide which records come back: plain GlideRecord ignores ACLs, GlideRecordSecure enforces the caller's, so GlideRecordSecure is the security step ServiceNow's own tutorials make. Introspection is off by default and should stay off in production, because it hands out a map of the schema. I test by confirming introspection is off, inspecting resolvers for plain GlideRecord, and posting queries to the endpoint by hand as a low-privilege user, and as guest if it's reachable, asking for records and fields I shouldn't get. If they come back, the resolver isn't enforcing access. Fixes are GlideRecordSecure, GraphQL ACLs, narrow schemas, and introspection off."
+"Everything goes to one endpoint, /api/now/graphql, and schemas are separated by namespace, so you can't secure it by locking a URL path. Security comes from inside, in two layers. GraphQL-type ACLs gate the API or specific paths, set with *Requires ACL authorization* or *Path ACL depth* on the schema. 
+
+"And the resolvers decide which records come back: plain GlideRecord does not automatically enforce ACLs; GlideRecordSecure enforces standard ACLs for the execution identity, or the resolver can perform explicit permission checks. Query ACLs still need opt-in. Separately authorised privileged operations need independent controls. GlideRecordSecure is the security step ServiceNow's own tutorials make. 
+
+"Introspection is off by default and should stay off in production, because it hands out a map of the schema. I test by confirming introspection is off, inspecting resolvers for plain GlideRecord, and posting queries to the endpoint by hand as a low-privilege user, and as guest if it's reachable, asking for records and fields I shouldn't get. If they come back, the resolver isn't enforcing access. Fixes are GlideRecordSecure, GraphQL ACLs, narrow schemas, and introspection off."
 :::
 
 ::: {.security}
 **The security lens**
 
-- **GraphQL is the Table-API lesson in a new shape.** One endpoint, resolver-driven: `GlideRecordSecure` plus ACLs, or it is a read tool.
-- **Introspection off is free hardening.** It denies the attacker the schema map and costs you nothing in production, where clients already know the schema.
+- **GraphQL is the Table-API lesson in a new shape.** One endpoint, resolver-driven: GraphQL ACLs plus effective authorisation in the resolver (normally `GlideRecordSecure` or explicit data-permission checks), or it can become a read tool.
+- **Keep introspection off in production.** It denies the attacker the schema map. Test existing clients and tooling in a sub-production environment first if you are changing this setting, particularly those relying on dynamic schema discovery (Chapter 14).
 - **One endpoint means inside-out access control.** You cannot firewall a path; you must gate with GraphQL ACLs and enforce in resolvers.
 - **Watch the cost.** Without a documented depth limit, deep or aliased queries can be expensive; narrow schemas and gateway rate limiting are the defence (and see *Keeping It Fast*).
-- **Physical angle.** A GraphQL schema that exposes location, badge or visitor data must use `GlideRecordSecure` and GraphQL ACLs like any other; the single endpoint makes it easy to forget one schema.
+- **Physical angle.** A GraphQL schema that exposes location, badge or visitor data needs GraphQL ACLs and effective resolver authorisation like any other (normally `GlideRecordSecure` or explicit permission checks); the single endpoint makes it easy to forget one schema.
 :::
 
 ## 12. AI agents and assistants as a call surface
@@ -1499,7 +1644,7 @@ Three things make an agent different from a Script Include or a REST resource:
 2. **It acts with borrowed or fixed privileges.** An agent runs either as the person who invoked it or as a dedicated **AI user**, and what it can reach follows from that choice.
 3. **It is built by configuration, not just code.** Agents, tools, skills, quick actions and templates are configured by people who may not think of themselves as developers, and some of those configurations run scripts.
 
-The fourth of the ten ideas still applies: the controls that matter are the ones that do not depend on the model behaving well. An instruction in an agent's prompt saying "never update records you were not asked to" is a hope. ACLs, identities, role masks, tool settings and approvals are controls.
+Enforce the agent's permissions independently of the model's behaviour, just as you would for other call surfaces. An instruction in an agent's prompt saying "never update records you were not asked to" is a hope. ACLs, identities, role masks, tool settings and approvals are controls.
 
 | Door | Where it is configured | What a finding looks like |
 |---|---|---|
@@ -1533,11 +1678,11 @@ The user identity setting is, as *Trust, but Verify* puts it, the single most im
 
 **Role masking** narrows a dynamic-user agent further. ServiceNow describes the result as running with roles limited to the intersection of the invoking user's roles and the approved roles list, applied at the workflow, agent and tool levels. In recent documented releases of the AI Agents application, role masking is enabled by default; confirm the AI Agents application version and the effective `identity.agent.role_masking.enabled` setting. It does not apply to AI users, which is one more reason to prefer dynamic users. <a href="#ref-72">[72]</a> <a href="#ref-73">[73]</a>
 
-The findings are predictable: AI users holding `admin`, `security_admin` or broad application admin roles "to stop the permission errors"; AI users that can sign in to the interface; and dynamic-user agents whose mask is so broad it masks nothing. Add every AI user to the role-tree walk in Chapter 13.
+Common findings include AI users holding `admin`, `security_admin` or broad application admin roles "to stop the permission errors"; AI users that can sign in to the interface; and dynamic-user agents whose mask is so broad it masks nothing. Add every AI user to the role-tree walk in Chapter 13.
 
 ### Door 3: what tools it has, and how they run
 
-An agent can only do what its tools do, so tools are where least privilege is won or lost:
+Enforce least privilege in each of the tools an agent can call:
 
 - **Narrow tools beat generic ones.** A tool that "updates any record" turns an agent into a general write API. A tool that clears one flag on one table, implemented as a flow with its own checks, does not.
 - **Supervised beats autonomous for writes.** Each tool can run autonomously or **supervised**, with a person confirming before it runs, and tools can have a maximum number of automatic executions. The property `sn_aia.enable_usecase_tool_execution_mode_override` (off by default) lets an agentic workflow run *all* its tools autonomously, overriding those settings. It should stay off unless a reviewed need says otherwise. <a href="#ref-80">[80]</a>
@@ -1551,7 +1696,7 @@ Chapter 13 asked who can write code. AI adds new places where code lives:
 - **Agents in custom applications.** Build Agent (part of ServiceNow Otto for Creator) builds applications from prompts, and apps built that way include in-app agents by default. Every new custom app may arrive with an agent that needs the same review as any other, and Chapter 23 covers reviewing what AI tools build.
 - **AI buttons and templates.** Varonis Threat Labs described in November 2026 how a help-desk user holding `template_editor` with `itil` could set a field in a shared incident template to a `javascript:` value that runs in the session of whoever applies the template, including an administrator, and how a Now Assist quick action bound to a button with a harmless label, such as "Generate AI Summary", could carry a script in the same way. ServiceNow patched the specific sandbox escape used, but treats template evaluation as intended behaviour, so the risk is a configuration one: who can edit templates and quick actions, and what scripts they contain. <a href="#ref-84">[84]</a>
 
-So add `sn_aia.admin`, `action_designer`, `sn_nowassist_admin` and `template_editor` to the powerful-roles list in Chapter 13, and treat agent tools, action script steps, quick actions and template values like any other code: reviewed, owned, and watched for changes.
+Include `sn_aia.admin`, `action_designer`, `sn_nowassist_admin` and `template_editor` in the powerful-roles list in Chapter 13, and treat agent tools, action script steps, quick actions and template values like any other code: reviewed, owned, and watched for changes.
 
 ### Door 5: what it reads
 
@@ -1605,7 +1750,7 @@ A read-only starting audit:
 // the autonomous override property, and who holds the roles that build agents.
 // Field names differ between AI Agents versions, so the script discovers likely
 // security fields by name instead of guessing them. Run in a clone. Does not modify inspected records; emits diagnostic logs.
-(function () {
+function auditAIAgents() {
     function line(m) { gs.info('[ai] ' + m); }
     if (!gs.tableExists('sn_aia_agent')) { line('AI Agents (sn_aia) not installed.'); return; }
 
@@ -1666,7 +1811,7 @@ A read-only starting audit:
         }
         line('Role ' + role + ': ' + count + ' active users');
     });
-})();
+}
 ```
 
 **Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. Its output identifies agent configuration settings and tools that warrant review for potential security weaknesses. Keep the output with the security team. Because AI Agents field names change between versions, the script prints fields whose names suggest security settings; read the output against the agent forms rather than trusting a single field. A tool flagged as carrying a script is a lead: read the script, and ask whether its runtime identity and the roles of whoever can edit it are acceptable. Role counts include roles inherited through groups and containment, so follow up with the role-tree walk in Chapter 13. Table names are as documented at the time of writing; confirm them on your release.
@@ -1688,7 +1833,11 @@ A read-only starting audit:
 
 *"What would you check first when reviewing AI agents on a ServiceNow instance?"*
 
-"I treat each agent as a call surface and check the controls that don't depend on the model. Who can invoke it, and through which channels: specific roles rather than any authenticated user, and channels that prove identity, which is the lesson of BodySnatcher. As whom it runs: dynamic user with role masking by default, and any AI user's roles justified. What tools it has: narrow tools, supervised writes, the autonomous override property off, and agents of different privilege in different teams with discoverability off where it isn't needed, because of second-order prompt injection. Who can build agents and tools, since script tools, Flow Designer script steps, quick actions and template values are all code. Then what it reads, with AI Guardian blocking for custom skills; what data goes to the model and which outside tools are approved; and who can read the transcripts. I prove each one in a clone with harmless markers, for example planting an instruction in a portal request and seeing whether a more privileged user's agent acts on it."
+"I treat each agent as a call surface and check the controls that don't depend on the model. Who can invoke it, and through which channels: specific roles rather than any authenticated user, and channels that prove identity, which is the lesson of BodySnatcher. As whom it runs: dynamic user with role masking by default, and any AI user's roles justified. What tools it has: narrow tools, supervised writes, the autonomous override property off, and agents of different privilege in different teams with discoverability off where it isn't needed, because of second-order prompt injection. 
+
+"Who can build agents and tools, since script tools, Flow Designer script steps, quick actions and template values are all code. Then what it reads, with AI Guardian blocking for custom skills; what data goes to the model and which outside tools are approved; and who can read the transcripts. 
+
+"I prove each one in a clone with harmless markers, for example planting an instruction in a portal request and seeing whether a more privileged user's agent acts on it."
 :::
 
 ::: {.security}
@@ -1716,7 +1865,7 @@ The configuration that decides who is powerful, what the platform's quiet switch
 
 ### The idea in plain words
 
-ACLs decide access by role, so the role grants are half of every access decision. The common finding is not a broken ACL but **too many people, and too many machines, holding too much**, usually by accumulation rather than decision. Roles were granted directly to users for convenience, broad out-of-box roles were used to fix a narrow need, and nobody ever took anything away.
+ACLs decide access by role, so the role grants are half of every access decision. The common finding is not a broken ACL but **too many people, and too many machines, holding too much**, usually by accumulation rather than decision. Roles were granted directly to users for convenience, broad out-of-the-box roles were used to fix a narrow need, and nobody ever took anything away.
 
 Three facts shape the review:
 
@@ -1769,7 +1918,7 @@ A read-only audit that walks the trees downwards, from everyday roles and from e
 ```javascript
 // READ-ONLY: walk role containment downwards and flag powerful roles hidden inside.
 // Starts from everyday roles and from every role granted to a group. Does not modify inspected records; emits diagnostic logs.
-(function () {
+function auditRoleContainment() {
     function line(m) { gs.info('[role tree] ' + m); }
 
     // Everyday roles to start from: add your own fulfiller, approver and portal roles.
@@ -1822,7 +1971,7 @@ A read-only audit that walks the trees downwards, from everyday roles and from e
         if (isPowerful(role)) { line('Group "' + grp + '" grants ' + role + ' directly'); }
         powerfulInside(role).forEach(function (p) { line('Group "' + grp + '" grants ' + p); });
     }
-})();
+}
 ```
 
 **Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. As its output identifies role inheritance paths that may grant excessive privileges, keep it with the security team. Every line it prints is a *lead*: an application admin role inside a fulfiller role can be intended (a team that genuinely administers its own application), so each needs an owner's explanation and a recorded decision. The `_admin` suffix match is deliberately broad and will flag application admin roles too; the explicit list is the one to act on first. It does not look at roles granted directly to users; the direct-grant counts in the audit later in this chapter cover those, and the same walk can be pointed at any role. Table and field names (`sys_user_role_contains` with `role` and `contains`; `sys_group_has_role` with `group` and `role`) are long-standing, but confirm them in your dictionary, and confirm the special administrative role names for your release.
@@ -1831,7 +1980,7 @@ A read-only audit that walks the trees downwards, from everyday roles and from e
 
 In 2019, a Harborline change project created a role, `x_hh_change_coordinator`, so that two coordinators could maintain a handful of routing business rules. To make that work, the role was set to contain `business_rule_admin`. Two years later, someone added `x_hh_change_coordinator` to the role list of the main service desk group "so coordinators on the desk could see the change dashboards". From then on, around 600 fulfillers could create, change and delete business rules, and no review noticed, because none of them held a powerful role *directly*.
 
-The bottom-up walk found it in one line: the service desk group granted `x_hh_change_coordinator > business_rule_admin`. The fix removed the containment, moved the routing logic from business rules into a configuration table with no script fields, and left `business_rule_admin` with two named developers. The team added the walk to the monthly role report, and alerting on changes to `sys_user_role_contains`.
+The bottom-up review revealed that the service desk group granted `x_hh_change_coordinator`, which contained `business_rule_admin`. The fix removed the containment, moved the routing logic from business rules into a configuration table with no script fields, and left `business_rule_admin` with two named developers. The team added the walk to the monthly role report and configured alerts on changes to `sys_user_role_contains`.
 
 ### Who can write code
 
@@ -1866,7 +2015,7 @@ A read-only audit for the code-writing paths that the role walk does not cover:
 // READ-ONLY: script-type fields on custom tables, javascript: in custom dictionary entries,
 // the Conditional Script Writer group and other routes to its role.
 // Run in a clone or with session-only elevation.
-(function () {
+function auditCodeWritingAccess() {
     function line(m) { gs.info('[code writers] ' + m); }
 
     // Field types that hold server-side code. Confirm on your release; the Scripting
@@ -1941,10 +2090,10 @@ A read-only audit for the code-writing paths that the role walk does not cover:
         du.query();
         line('Direct grants of the scripting role: ' + (du.next() ? du.getAggregate('COUNT') : 0));
     }
-})();
+}
 ```
 
-**Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. Its output identifies potential script-writing access paths, so treat it as sensitive information. It deliberately looks only at custom tables, because out-of-box code tables are protected by ServiceNow's own ACLs and the Scripting Governance Tool; if your instance has loosened those, the role walk and a low-privilege test will show it. A script field with a field write ACL can still be too open, so read the ACL's roles. The `internal_type` values, the `reference_qual` and `default_value` field names, the group, role and property names are as ServiceNow documents them at the time of writing; confirm them in your dictionary and on your release. The auto-assignment setting is shown on the Scripting Governance Tool's dashboard; read it there. Delegated developers are not covered: review **Manage Developers** on each custom application for anyone with *Allow Scripting*, *Delegated Admin* or *Manage Update Set*.
+**Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. Its output identifies potential script-writing access paths, so treat it as sensitive information. It deliberately looks only at custom tables, because out-of-the-box code tables are protected by ServiceNow's own ACLs and the Scripting Governance Tool; if your instance has loosened those, the role walk and a low-privilege test will show it. A script field with a field write ACL can still be too open, so read the ACL's roles. The `internal_type` values, the `reference_qual` and `default_value` field names, the group, role and property names are as ServiceNow documents them at the time of writing; confirm them in your dictionary and on your release. The auto-assignment setting is shown on the Scripting Governance Tool's dashboard; read it there. Delegated developers are not covered: review **Manage Developers** on each custom application for anyone with *Allow Scripting*, *Delegated Admin* or *Manage Update Set*.
 
 ### The identity lifecycle, beyond roles
 
@@ -1975,7 +2124,7 @@ A read-only audit (shared with *Designing Within the Walls* and *Show Your Work*
 
 ```javascript
 // READ-ONLY: powerful role grants and hygiene. Run in a clone or with session-only elevation.
-(function () {
+function auditPowerfulRoleGrants() {
     function count(q) {
         var ga = new GlideAggregate('sys_user_has_role');
         ga.addEncodedQuery(q); ga.addAggregate('COUNT'); ga.query();
@@ -1988,7 +2137,7 @@ A read-only audit (shared with *Designing Within the Walls* and *Show Your Work*
         gs.info('[roles] ' + r + ' grants: ' + count('role.name=' + r) +
                 ' (direct: ' + count('role.name=' + r + '^inherited=false') + ')');
     });
-})();
+}
 ```
 
 **Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. As its output reveals potentially excessive privilege assignments, treat it as sensitive information and keep it with the security team. Counts are a starting point; expand role trees and review the people behind the numbers. The leaver-gap test touches the identity provider, so coordinate it. Role names and the `inherited` field are stable, but confirm the high-privilege role list for your instance.
@@ -2011,7 +2160,11 @@ A read-only audit (shared with *Designing Within the Walls* and *Show Your Work*
 
 *"How do you review who's over-privileged on ServiceNow?"*
 
-"I start from the grants, because role requirements are a major part of many ACL decisions, though some ACLs use other criteria. I count direct grants, inherited=false, and grants on inactive users, both of which should be rare in a group-driven model. I map who holds the powerful roles, admin, security_admin, broad REST and administration roles, and impersonation, and I expand the role trees so I'm reviewing effective access, not names, since roles contain roles. I also walk them bottom-up, from itil and snc_internal, because the dangerous finding is an everyday role that quietly contains something like business_rule_admin. And I ask who can write code at all: script fields on custom tables, javascript: in the dictionary, and on Zurich or later, who effectively holds the script-writer role, including via the Conditional Script Writer group. I confirm security_admin is elevated and that elevations are logged and alerted, test that by elevating as a test admin, check the Explicit Roles separation of internal and external users, and measure the leaver gap by disabling a test user in the IdP. The fixes are roles to groups fed by the IdP, narrow custom roles, no everyday admin, and a standing report instead of an annual spreadsheet."
+"I start from the grants, because role requirements are a major part of many ACL decisions, though some ACLs use other criteria. I count direct grants, inherited=false, and grants on inactive users, both of which should be rare in a group-driven model. I map who holds the powerful roles, admin, security_admin, broad REST and administration roles, and impersonation, and I expand the role trees so I'm reviewing effective access, not names, since roles contain roles. I also walk them bottom-up, from itil and snc_internal, because the dangerous finding is an everyday role that quietly contains something like business_rule_admin. 
+
+"And I ask who can write code at all: script fields on custom tables, javascript: in the dictionary, and on Zurich or later, who effectively holds the script-writer role, including via the Conditional Script Writer group. 
+
+"I confirm security_admin is elevated and that elevations are logged and alerted, test that by elevating as a test admin, check the Explicit Roles separation of internal and external users, and measure the leaver gap by disabling a test user in the IdP. The fixes are roles to groups fed by the IdP, narrow custom roles, no everyday admin, and a standing report instead of an annual spreadsheet."
 :::
 
 ::: {.security}
@@ -2038,14 +2191,14 @@ A read-only audit (shared with *Designing Within the Walls* and *Show Your Work*
 
 A **system property** (`sys_properties`) is a named setting that changes platform behaviour. Many security-relevant behaviours are controlled by properties: default deny, script sandboxing, how output is escaped, session and lockout behaviour, which features are public. Properties are quiet: they do not appear on a form a user fills in, they are changed in the background, and a single one can open or close a large door. That makes them both a hardening checklist and an attack surface.
 
-Two questions run through the chapter: **are the security-relevant properties set safely**, and **who can change properties at all**, because the second decides whether the first can be undone quietly.
+Review both **the security-relevant property values** and **who may change them**. Safe values offer little protection if unauthorised users can change them.
 
 ### Properties and settings worth confirming
 
-This is not exhaustive, and names and defaults vary by release, so confirm each on your instance rather than trusting memory. The categories that matter most:
+Confirm each setting on your instance: names and defaults vary by release, and the following list is not exhaustive.
 
 - **Default deny.** `glide.sm.default_mode` (Chapter 6). Deny-by-default is the posture you want; confirm it. ServiceNow documents the change to deny as non-revertible, so test thoroughly in sub-production before adopting it. <a href="#ref-24">[24]</a>
-- **ACL evaluation settings.** Check `glide.security.admin.override.accessterm` (Chapter 6) for the effective Admin overrides behaviour, and `glide.sys_reference_row_check` (Chapter 17) for script conditions on reference fields. Absent properties are documented as false for these two settings. Test the access and performance consequences before changing them. <a href="#ref-240">[240]</a> <a href="#ref-242">[242]</a> <a href="#ref-243">[243]</a>
+- **ACL evaluation settings.** Check `glide.security.admin.override.accessterm` (Chapter 6) for the effective *Admin overrides* behaviour, and `glide.sys_reference_row_check` (Chapter 17) for script conditions on reference fields. Absent properties are documented as false for these two settings. Test the access and performance consequences before changing them. <a href="#ref-240">[240]</a> <a href="#ref-242">[242]</a> <a href="#ref-243">[243]</a>
 - **High Security Settings and Security Center.** The High Security Settings plugin brings a bundle of hardening defaults; Security Center tracks the instance against recommended settings and gives a score. Use the score as a map, not a grade, and confirm the individual settings behind it. <a href="#ref-25">[25]</a> <a href="#ref-26">[26]</a> <a href="#ref-27">[27]</a> <a href="#ref-218">[218]</a>
 - **Script and sandbox controls.** Properties and the Scripting Governance tooling that govern where scripts may run and what they may do. Loosening these is a serious change. <a href="#ref-31">[31]</a>
 - **Output escaping and injection defences.** Properties that control HTML/JSON/XML escaping (`glide.ui.escape_*` and related, including `glide.ui.escape_text` and `glide.ui.escape_all_script` for Jelly) and Content Security Policy headers reduce cross-site scripting. Turning escaping off "to make something render" is a common, dangerous fix; Chapter 5 shows what it exposes in Jelly UI pages. <a href="#ref-129">[129]</a> <a href="#ref-130">[130]</a> <a href="#ref-196">[196]</a>
@@ -2053,25 +2206,85 @@ This is not exhaustive, and names and defaults vary by release, so confirm each 
 - **Public and guest behaviour.** Properties that govern public pages, portal public access and guest behaviour (Chapter 4).
 - **Inbound IP access control.** Restricting where the instance, and especially its admin and API interfaces, can be reached from. A strong backstop behind everything else.
 
-### Embedded HTML and field sanitization
+### Make hardening a change, not a switch
 
-The properties for Jelly are not the properties for journal entries or HTML fields. Keep the controls separate: encoding displays data as text; sanitization permits selected markup while removing disallowed content. Both have a place. The following are worth adding to the monitored-properties list (the email-to-record example is in Chapter 17).
+ServiceNow's Security Best Practices Guide recommends using Security Center to assess non-compliance and test in sub-production. Hardening is a planned change with application owners, not a race to a higher score. <a href="#ref-218">[218]</a> <a href="#ref-277">[277]</a>
+
+1. **Get the lay of the land.** Record the release and patch, plugins, current effective values (including absent-property fallbacks), prerequisites, related settings and whether each change is non-revertible (sometimes described as Safe Harbor). Read the dedicated hardening and linked support guidance. Inventory actual callers: configuration and code searches, transaction and error logs, Security Center and Instance Scan findings, scheduled and infrequently used processes, integrations and affected user personas. A quiet log window does not establish that there are no dependencies.
+2. **Establish the baseline.** In a cleaned, representative sub-production environment with external connections stubbed, record positive functional and negative security tests before changing anything. Cover service accounts, guests where intended, delegated administrators, business-critical and infrequent functions, login/recovery, portals/workspaces, imports, SOAP/REST clients and affected data formats. Verify prerequisites and related settings rather than applying a bundle blindly.
+3. **Fix dependencies first.** Replace insecure callers, add only appropriate ACLs and use supported replacements where legacy features are unnecessary. Do not widen a user's data permissions just to recover functionality. Prove the updated callers, then test the target secure value in sub-production, including monitoring and business-owner acceptance. Repeat after each material change.
+4. **Plan recovery before production.** Obtain approval, schedule controlled deployment and agree success, stop and escalation criteria. For an irreversible control, prepare supported remediation and recovery with the platform owner and ServiceNow Support as needed; do not assume a property flip or clone back-out will work. Record evidence, retest in production only within the agreed safe scope and monitor errors, failed transactions and support tickets. Review again after upgrades.
+
+Apply this process to every hardening recommendation in the book, including ACL behaviour, embedded HTML, SSO, network restrictions, SOAP, XML and session controls. A recommendation to adopt a secure setting is not permission to change it untested in production.
+
+### Dictionary-level read-only options
+
+A field that looks read-only on a form may have very different enforcement depending on its dictionary configuration. From the Australia release, the field's *Read only option* in the dictionary distinguishes several behaviours. Open the dictionary entry through *System Definition > Dictionary* or the field's *Configure Dictionary* action. Review these options, independently of any UI policy or client script: <a href="#ref-289">[289]</a> <a href="#ref-290">[290]</a>
+
+- ***Display Read Only*.** The field is displayed as read-only, but client scripts and server-side operations such as the Table API, GraphQL and GlideRecordSecure may still change it, subject to the applicable access controls.
+- ***Client Script Modifiable*.** Client scripts may change the field, but the documented restrictions cover background scripts and server-side APIs such as the Table API, GraphQL and GlideRecordSecure.
+- ***Strict Read Only*.** The documented setting prevents modifications from both client scripts and server-side APIs.
+- ***Instance Configured*.** Read-only fields created before Australia default to this option for backwards compatibility. The effective behaviour follows `glide.read_only.legacy_read_only_behavior`. <a href="#ref-289">[289]</a> <a href="#ref-290">[290]</a>
+
+The legacy read-only property accepts `display_read_only`, `client_script_modifiable` (the documented default) and `strict_read_only`. **ServiceNow intends this property for non-production testing only.** A change affects all fields using *Instance Configured*. In production, adopt the appropriate dictionary choice for individual fields after testing, not a blanket change to the property. <a href="#ref-289">[289]</a>
+
+Get the lay of the land first: inventory the affected dictionary entries, including inherited fields and dictionary overrides, and trace callers that legitimately populate or update them. Review client scripts, UI policies, server scripts, flows, integrations, imports and infrequent processes. In a cleaned clone, establish positive and negative tests with the relevant user identities and actual application paths. Test the stricter behaviour, check both the saved data and errors, involve the application owners, then deploy only the individually reviewed field changes. Do not weaken ACLs or a stricter dictionary option just to make an old script work. <a href="#ref-289">[289]</a> <a href="#ref-290">[290]</a>
+
+**Example: the routing code that stopped updating.** Suppose Harborline has a routing code shown as read-only on its facilities requests, but a legacy client script fills it when a requester selects a building. Changing the legacy property to `strict_read_only` in a clone may prevent that client script from setting the code and disrupt a legitimate request. Identify the dependency before adopting the stricter option; decide whether the field needs to be immutable or calculated by an authorised process, then verify that valid requests still work and unauthorised changes are rejected. The fact that a field looks read-only in the UI is not enough.
+
+Dictionary-level read-only options support integrity; they do not determine which user is entitled to read a record or perform a business operation. Keep the appropriate ACLs and purpose-specific authorisation in place. Confirm the behaviour of actual callers on your release rather than assuming that every possible write path behaves identically.
+
+### Hardening client-generated server requests
+
+Three related settings protect different entry points. ServiceNow recommends the following secure values and designates these changes non-revertible. Confirm the applicable release, effective value and prerequisites, and prepare and test affected functionality before adoption. <a href="#ref-269">[269]</a> <a href="#ref-273">[273]</a> <a href="#ref-274">[274]</a>
+
+- **`glide.script.secure.ajaxgliderecord` = `true`.** Enforce AJAXGlideRecord ACL validation (Chapter 3); not a substitute for inspecting custom GlideAjax methods. Brazil documentation lists both default and fallback as true. ServiceNow directs administrators to *Audit and review client-side GlideRecord (AJAXGlideRecord) transactions*, KB0550828, for impact assessment. Consult that guidance for your release, review actual transactions and search client scripts and UI policies for client-side GlideRecord calls, including shipped dependencies. Verify appropriate table and field ACLs and migrate unsuitable callers to narrow authorised server methods. Remember the documented field-check exceptions for `sys_class_name`, `sys_id` and `sys_domain`; do not use them as protected-field fixtures (Chapter 3). Prove permitted and denied cases in a clone, without weakening an already secure property. <a href="#ref-267">[267]</a> <a href="#ref-268">[268]</a> <a href="#ref-269">[269]</a> <a href="#ref-278">[278]</a>
+- **`glide.script.use.sandbox` = `true`.** Restrict client-generated scripts such as filter/query expressions. Review business rules marked *Client callable*, Script Includes marked *Sandbox enabled*, scripted filters and qualifiers and hard-coded queries relying on restricted APIs. 
+
+  Review both functional behaviour and returned data: Script Includes run in application scope outside the sandbox. The two Script Include flags are separate from Xanadu (Chapter 9). <a href="#ref-272">[272]</a> <a href="#ref-273">[273]</a>
+- **`glide.script.allow.ajaxevaluate` = `false`.** Disable the legacy evaluator. Inspect scripts and observed transactions that depend on it, replace them with supported constrained APIs and prove affected functionality before adoption. ServiceNow requires security_admin elevation to edit this property. This is not the AJAXGlideRecord processor or ordinary GlideAjax. 
+
+  Brazil lists no functional impact, but earlier Yokohama guidance explicitly notes the potential impact on existing custom callers. Do the dependency review regardless. <a href="#ref-274">[274]</a> <a href="#ref-280">[280]</a>
+
+**Guarded script: discover before enforcement.** On releases and patches supporting the guarded script evaluator, an additional restricted language/API layer governs untrusted script expressions. ServiceNow documents immediate enforcement for guests and new instances; upgraded cloud instances advance through detection, syntax enforcement and full enforcement, normally at 14-day intervals for each of the first two phases, while upgraded on-premises authenticated traffic starts in detection and requires configured progression. 
+
+Verify the exact release, patch and effective phase. Detection records incompatible syntax; syntax enforcement also identifies unsupported APIs. 
+
+The list records incompatible scripts encountered in transactions that reach the server, subject to the effective enforcement phase. Run quarterly, annual and otherwise infrequent processes deliberately in a sub-production environment. <a href="#ref-272">[272]</a> <a href="#ref-275">[275]</a>
+
+Use *System Diagnostics > Guarded Script > Incompatible Guarded Scripts* (guarded_script_admin or admin), review endpoints, normalised scripts, frequency and errors, and identify owners and legitimate dependencies. 
+
+Do not edit `com.glide.script.sandbox.ks.watchdog.phase` directly; use the documented GlideGuardedScript transition methods so exemptions are generated correctly. 
+
+Review the documented auto-advance and phase-duration settings (`com.glide.script.sandbox.ks.watchdog.auto.advance` and `com.glide.script.sandbox.ks.watchdog.phase.duration.days`) and prepare for the next transition; do not postpone hardening indefinitely. <a href="#ref-275">[275]</a> <a href="#ref-276">[276]</a>
+
+Also monitor `com.glide.script.sandbox.ks.watchdog.enabled`, documented as true by default. A false value routes untrusted scripts to the less restrictive script sandbox evaluator. ServiceNow warns against disabling guarded script in production. Treat an unexpected change as a security finding, and investigate it through the normal change and recovery process. <a href="#ref-275">[275]</a>
+
+Prefer rewriting complex expressions into supported simple calls to carefully authorised *Sandbox enabled* Script Includes where necessary. Test compatibility with the documented *Scripts - Background* sandbox option as well as actual low-privilege end-to-end tests. 
+
+Review automatically created exemptions: they route matching normalised expressions and authentication types to the less restrictive script sandbox evaluator, so use them sparingly, with an owner, justification and review date. Remove exemptions when the replacement is proved. 
+
+ServiceNow documents that these exemptions are not captured in update sets; manage their export/import and verification deliberately between instances. <a href="#ref-272">[272]</a> <a href="#ref-275">[275]</a> <a href="#ref-276">[276]</a>
+
+### Embedded HTML and field sanitisation
+
+The properties for Jelly are not the properties for journal entries or HTML fields. Keep the controls separate: encoding displays data as text; sanitisation permits selected markup while removing disallowed content. Both have a place. The following are worth adding to the monitored-properties list (the email-to-record example is in Chapter 17).
 
 - **`glide.ui.security.allow_codetag` = `false`.** Disable rendering through the journal field's embedded code-tag mechanism. In particular, HTML links supplied that way are no longer rendered as links. This does not switch off all HTML fields or all automatic URL linkification in other interfaces. ServiceNow documents a default of `true`; disable it where the business does not need embedded HTML. <a href="#ref-251">[251]</a> <a href="#ref-252">[252]</a> <a href="#ref-253">[253]</a>
 - **`glide.ui.security.codetag.allow_script` = `false`.** If code-tag HTML must remain available, keep its script restriction on. The dedicated hardening page recommends `false`, documents a fallback of `true` and marks the setting non-revertible. The High Security Settings overview has conflicting wording about the default and whether administrators can change it. Confirm the actual release and behaviour, and contact ServiceNow Support if necessary. Preserving permitted HTML links retains residual risk, including phishing links; the script restriction is not a guarantee against every active-content technique. <a href="#ref-25">[25]</a> <a href="#ref-253">[253]</a> <a href="#ref-254">[254]</a>
-- **`glide.html.sanitize_all_fields` = `true`.** Enable sanitization of HTML-type fields on save. ServiceNow's December 2026 Brazil documentation explicitly says that an individual HTML field can opt out with `html_sanitize=false` and that a field with `html_sanitize_config` uses its specified policy. Previously stored content is not rewritten by enabling the property. It is now documented as non-revertible; test rich text and integration writes before enabling it. <a href="#ref-255">[255]</a> <a href="#ref-264">[264]</a>
-- **`glide.translated_html.sanitize_all_fields` = `true`.** Review the separate sanitizer setting for translated HTML fields, such as knowledge content; do not infer its state from the ordinary HTML property. **`com.glide.security.check_unsanitized_html` = `enforce`** enforces sanitization behaviour for translated HTML field assignments; the latter is also a non-revertible setting. <a href="#ref-256">[256]</a> <a href="#ref-259">[259]</a>
+- **`glide.html.sanitize_all_fields` = `true`.** Enable sanitisation of HTML-type fields on save. ServiceNow's December 2026 Brazil documentation explicitly says that an individual HTML field can opt out with `html_sanitize=false` and that a field with `html_sanitize_config` uses its specified policy. Previously stored content is not rewritten by enabling the property. It is now documented as non-revertible; test rich text and integration writes before enabling it. <a href="#ref-255">[255]</a> <a href="#ref-264">[264]</a>
+- **`glide.translated_html.sanitize_all_fields` = `true`.** Review the separate sanitiser setting for translated HTML fields, such as knowledge content; do not infer its state from the ordinary HTML property. **`com.glide.security.check_unsanitized_html` = `enforce`** enforces sanitisation behaviour for translated HTML field assignments; the latter is also a non-revertible setting. <a href="#ref-256">[256]</a> <a href="#ref-259">[259]</a>
 - **`glide.html.escape_script` = `true`** and **`glide.ui.escape_html_list_field` = `true`.** The former escapes JavaScript tags in HTML fields in list views; the latter escapes HTML fields for display in lists. Both are documented as non-revertible hardening controls. Do not assume that this protects a custom component's own rendering of the same data. <a href="#ref-257">[257]</a> <a href="#ref-258">[258]</a>
 
-Review changes to the `HTMLSanitizerConfig` Script Include and to field-specific sanitizer configurations. ServiceNow lets administrators add entries to its inclusion and exclusion lists, including tags, attributes and attribute-value patterns. A local exception to make a vendor's embedded content display is a security change, not a cosmetic change. Keep permitted markup narrow and review URL schemes, external image and frame destinations, and event attributes. Prefer rendering untrusted strings as text; where links are a real requirement, build them from validated URLs with context-appropriate encoding and reveal the destination, rather than accepting arbitrary HTML. <a href="#ref-133">[133]</a> <a href="#ref-260">[260]</a>
+Review changes to the `HTMLSanitizerConfig` Script Include and to field-specific sanitiser configurations. ServiceNow lets administrators add entries to its inclusion and exclusion lists, including tags, attributes and attribute-value patterns. A local exception to make a vendor's embedded content display is a security change, not a cosmetic change. Keep permitted markup narrow and review URL schemes, external image and frame destinations, and event attributes. Prefer rendering untrusted strings as text; where links are a real requirement, build them from validated URLs with context-appropriate encoding and reveal the destination, rather than accepting arbitrary HTML. <a href="#ref-133">[133]</a> <a href="#ref-260">[260]</a>
 
-**Test:** inspect dictionary types and attributes, current values and effective fallback behaviour rather than assuming that an absent property is secure. Trace a harmless formatting marker through a normal inbound email, API or portal write in a clone and through the form, activity stream, list, workspace and custom UI that display it. Check old as well as newly saved test content. A visible formatting change proves HTML rendering, not script execution; where appropriate, use an approved, harmless local marker to verify that executable content cannot run. Verify legitimate rich-text use alongside the negative controls. Include the SOAP settings in Chapter 10 in the same property inventory, and monitor changes to the sanitizer policies, exceptions and security properties.
+**Test:** inspect dictionary types and attributes, current values and effective fallback behaviour rather than assuming that an absent property is secure. Trace a harmless formatting marker through a normal inbound email, API or portal write in a clone and through the form, activity stream, list, workspace and custom UI that display it. Check old as well as newly saved test content. A visible formatting change proves HTML rendering, not script execution; where appropriate, use an approved, harmless local marker to verify that executable content cannot run. Verify legitimate rich-text use alongside the negative controls. Include the SOAP settings in Chapter 10 in the same property inventory, and monitor changes to the sanitiser policies, exceptions and security properties.
 
 ### Who can change properties
 
 A property write is a configuration change that can alter security behaviour, so the right to write `sys_properties` is powerful. Many security-relevant behaviours are a property away from off. Confirm that ordinary users and broad roles cannot write properties, that property changes are captured in the audit history, and that changes to security-relevant properties alert the security operations team. From the Zurich release, the **Scripting Governance Tool** adds a second layer of control over who can edit script fields, through the script-writer role; Chapter 13 covers it, and all effective grants of that role deserve the same scrutiny as grants of any other powerful role.
 
-A performance aside that is also a security point: writing a property at runtime flushes caches across every node, so a property is the wrong place to store anything that changes often (a counter, a state flag). That is covered in *Keeping It Fast*; here the point is that properties are for configuration, and configuration deserves change control.
+Performance and security also overlap: writing a property at runtime flushes caches across every node, so a property is the wrong place to store anything that changes often (a counter, a state flag). That is covered in *Keeping It Fast*; here the point is that properties are for configuration, and configuration deserves change control.
 
 ### Single sign-on and the side door
 
@@ -2097,7 +2310,7 @@ Review inactivity and maximum session lifetimes, remember-me behaviour, session 
 
 ### Hardening exceptions
 
-A temporary exception to a security setting should have a named owner, business reason, compensating control, approval and expiry. Record the intended value, exception value and effective configuration, and reconcile Security Center findings after an upgrade. Confirm attachment controls too (Chapter 17); a green aggregate score does not establish the safety of every upload path. Where a release introduces new recommended controls, verify their applicability rather than blindly changing defaults.
+A temporary exception to a security setting should have a named owner, business reason, compensating control, approval and expiry. Record the intended value, exception value and effective configuration, and reconcile Security Center findings after an upgrade. An exception is not a way to reverse a Safe Harbor setting; follow supported recovery guidance. Confirm attachment controls too (Chapter 17); a green aggregate score does not establish the safety of every upload path. Where a release introduces new recommended controls, verify their applicability rather than blindly changing defaults.
 
 ### Audit you can switch off
 
@@ -2121,7 +2334,7 @@ A read-only look at the audit switches:
 
 ```javascript
 // READ-ONLY: audit switches worth a look. Does not modify inspected records; emits diagnostic logs.
-(function () {
+function reviewAuditSettings() {
     function line(m) { gs.info('[audit] ' + m); }
 
     ['glide.db.audit.ignore.delete', 'glide.ui.audit_deleted_tables'].forEach(function (p) {
@@ -2139,10 +2352,10 @@ A read-only look at the audit switches:
              (d.getValue('element') ? '.' + d.getValue('element') : ' (table)') +
              ' : ' + d.getValue('attributes') + ' | updated ' + d.getValue('sys_updated_on'));
     }
-})();
+}
 ```
 
-**Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. Out-of-box tables carry many of these attributes for good performance reasons, so the list will be long; sort by the most recently updated and focus on sensitive tables and on attributes your own teams added. Newer releases may store attributes in a separate table as well as the dictionary's attributes field, so confirm where your release keeps them. **Test:** in a clone, change a test record on an audited sensitive table through an import set and look at its history. Test the transform map with the *Run business rules* setting both enabled and disabled and inspect the resulting history; add independent logging if the expected audit is absent.
+**Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. Out-of-the-box tables carry many of these attributes for good performance reasons, so the list will be long; sort by the most recently updated and focus on sensitive tables and on attributes your own teams added. Newer releases may store attributes in a separate table as well as the dictionary's attributes field, so confirm where your release keeps them. **Test:** in a clone, change a test record on an audited sensitive table through an import set and look at its history. Test the transform map with the *Run business rules* setting both enabled and disabled and inspect the resulting history; add independent logging if the expected audit is absent.
 
 ### XML parsing and external entities
 
@@ -2156,7 +2369,7 @@ The defence is mostly configuration of the platform's XML parsers, and ServiceNo
 - **No entity resolution at all,** if nothing you run needs it: `glide.stax.allow_entity_resolution` set to `false` blocks resolution and expansion, and `glide.xmlutil.max_entity_expansion` can disable entity expansion entirely. Review ServiceNow's Safe Harbor guidance for the entity-resolution setting before changing it; test dependent integrations first. <a href="#ref-52">[52]</a> <a href="#ref-54">[54]</a>
 - **Plan the change.** ServiceNow notes that enabling the allow-list **cannot be reversed**, so test it in a clone with your integrations before production. <a href="#ref-53">[53]</a>
 
-The Security Center checks these settings ("Require XMLdoc2 entity validation with allowlist" and "Restrict XML external entities"); confirm the individual values rather than the score.
+The Security Center checks these settings (*Require XMLdoc2 entity validation with allowlist* and *Restrict XML external entities*); confirm the individual values rather than the score.
 
 **Test:** in a clone, send each custom endpoint that accepts XML a document declaring an external entity that points at a URL you control, and see whether your server receives a request. A request means entities are being resolved. Never use a payload that reads files, and never run entity-expansion tests against production: they are denial-of-service tests.
 
@@ -2177,7 +2390,7 @@ A Harborline developer turned off an output-escaping property to make a dashboar
 
 ### How to test it
 
-1. **Confirm the key settings.** Default deny, High Security Settings, the Security Center score and the individual settings behind it, escaping and CSP, session/lockout/MFA, public/guest behaviour, IP restrictions. Record the current value of each and whether it matches policy.
+1. **Confirm the key settings.** Default deny, High Security Settings, the Security Center score and the individual settings behind it, escaping and CSP, session/lockout/MFA, public/guest behaviour, IP restrictions. Record the current effective value of each and whether it matches policy, including AJAXGlideRecord, sandbox, AJAXEvaluate and guarded-script enablement and phase where supported. Inventory affected callers and validate positive and negative cases in sub-production before adopting changes.
 2. **Check who can write properties.** Confirm ordinary roles cannot, and that `sys_properties` changes are audited.
 3. **Confirm alerting on security properties.** Change a non-security test property in a clone and confirm the audit captured it; agree which properties alert.
 4. **Run Instance Scan's security checks** and add custom checks for the properties you care about.
@@ -2192,6 +2405,7 @@ A Harborline developer turned off an output-escaping property to make a dashboar
 - **Escaping turned off** to make something render.
 - **Security properties broadly writable** or changes unmonitored.
 - **Treating the Security Center score as the goal** rather than confirming the settings behind it.
+- **Enabling a non-revertible setting without discovering and regression-testing its dependencies.** Absence of recent incompatible-script records is not evidence of safety.
 - **No IP restriction** on admin and API interfaces where the network would allow it.
 - **SSO users with local passwords,** and a side door left open beyond a few monitored break-glass accounts.
 - **Auditing switched off** on sensitive tables, or audit and log records deletable by too many.
@@ -2203,7 +2417,11 @@ A Harborline developer turned off an output-escaping property to make a dashboar
 
 *"Which system properties would you check on a new instance, and why?"*
 
-"I'd confirm the posture settings first: default deny, glide.sm.default_mode, the High Security Settings plugin and the Security Center score, with the individual settings behind the score, not just the number. Then injection defences, the output-escaping properties and Content Security Policy, because turning escaping off to make something render is a common way to open stored cross-site scripting. Then authentication and session: timeout, lockout, password policy, MFA enforcement. Then public and guest behaviour, and inbound IP restrictions on admin and API interfaces as a backstop. I check that SSO can't be sidestepped: no local passwords for SSO users, and only a few monitored break-glass accounts that can use the local login page. And I check that auditing hasn't been switched off on sensitive tables, because some import-set and scripted update paths may suppress audit history. I confirm XML external entities are restricted to an allow-list or switched off, and I review the log export: what it sends, who can change its filters, and who can search the copy in the SIEM. Just as important as the values is who can change them: property writes are configuration changes that can alter security behaviour, so I confirm ordinary roles can't write sys_properties, that changes are audited, and that changes to security-relevant properties alert the SOC."
+"I'd confirm the posture settings first: default deny, glide.sm.default_mode, the High Security Settings plugin and the Security Center score, with the individual settings behind the score, not just the number. Then injection defences, the output-escaping properties and Content Security Policy, because turning escaping off to make something render is a common way to open stored cross-site scripting. Then authentication and session: timeout, lockout, password policy, MFA enforcement. Then public and guest behaviour, and inbound IP restrictions on admin and API interfaces as a backstop. 
+
+"I check that SSO can't be sidestepped: no local passwords for SSO users, and only a few monitored break-glass accounts that can use the local login page. And I check that auditing hasn't been switched off on sensitive tables, because some import-set and scripted update paths may suppress audit history. I confirm XML external entities are restricted to an allow-list or switched off, and I review the log export: what it sends, who can change its filters, and who can search the copy in the SIEM. 
+
+"Just as important as the values is who can change them: property writes are configuration changes that can alter security behaviour, so I confirm ordinary roles can't write sys_properties, that changes are audited, and that changes to security-relevant properties alert the SOC."
 :::
 
 ::: {.security}
@@ -2267,7 +2485,7 @@ At the time of writing, ServiceNow has not documented post-quantum algorithms in
 
 ### The encryption products are changing: plan the migration
 
-The encryption products themselves are in transition, and a migration is exactly when access mistakes creep in.
+As the encryption products change, review access permissions during migration.
 
 - **Column Level Encryption (CLE) and CLE Enterprise** reached end of sale and renewal as of the Australia release and will no longer be supported after **December 2028**. **Field Encryption** (a no-cost Starter edition and a premium Enterprise edition, available with ServiceNow Vault or the Platform Encryption bundle) replaces them. <a href="#ref-60">[60]</a> <a href="#ref-61">[61]</a> <a href="#ref-62">[62]</a> <a href="#ref-63">[63]</a> <a href="#ref-209">[209]</a>
 - **Edge Encryption** was announced in the Australia release notes as planned for deprecation in December 2028, with Platform Encryption as the replacement. Confirm the current product lifecycle before planning migration. <a href="#ref-63">[63]</a> <a href="#ref-222">[222]</a>
@@ -2288,7 +2506,7 @@ The instance holds certificates and private keys that prove its identity to othe
 
 ServiceNow provides proper homes for secrets. **Credential records** store passwords and keys in encrypted fields whose secret values are not displayed in ordinary credential-record views after saving, but can be resolved by authorised runtime operations. **Connection and credential aliases** let code refer to a credential by name, so the secret is resolved at runtime and differs per environment. Fields of type **Password (2-way encrypted)** (`password2`) store secrets that code can decrypt when it needs them. For Discovery credentials, an external credential store such as CyberArk keeps the secret off the instance entirely. Credentials used by MID Servers are synchronised to them, so a MID Server host is also a place your secrets live (Chapter 16). <a href="#ref-66">[66]</a> <a href="#ref-67">[67]</a> <a href="#ref-68">[68]</a> <a href="#ref-59">[59]</a> <a href="#ref-223">[223]</a>
 
-The findings are the secrets that never made it there:
+Look for secrets stored outside the intended credential mechanisms:
 
 - **Hard-coded in scripts.** An API key in a Script Include, a bearer token in a business rule, a password in a scheduled job. Anyone who can read the script can read the secret, and script source is readable by more people than you think.
 - **In plain system properties or REST message headers,** where a `password2` property or a credential alias belonged.
@@ -2319,7 +2537,7 @@ A read-only inventory of cryptographic modules and certificates:
 ```javascript
 // READ-ONLY: KMF cryptographic modules and X.509 certificates by expiry.
 // Run in a clone or with session-only elevation. Does not modify inspected records; emits diagnostic logs.
-(function () {
+function auditCryptographicModulesAndCertificates() {
     function line(m) { gs.info('[keys] ' + m); }
 
     // 1. Cryptographic modules. Inspect each module's specification (algorithm, key length),
@@ -2347,17 +2565,17 @@ A read-only inventory of cryptographic modules and certificates:
              ' | expires: ' + (c.getValue('expires') || '(see record)') +
              ' | notify: ' + (c.getDisplayValue('notify_on_expiration') || '(nobody)'));
     }
-})();
+}
 ```
 
-**Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. It reads metadata only and never prints key material. The certificate record does not reliably show algorithm and key size, so read those from the certificate itself (for a public certificate, an offline inspection of the exported public part is enough; never export a private key to do this). Out-of-box modules and certificates managed by ServiceNow will appear too; focus on the ones your teams created. Table and field names are as documented at the time of writing; confirm them on your release.
+**Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. It reads metadata only and never prints key material. The certificate record does not reliably show algorithm and key size, so read those from the certificate itself (for a public certificate, an offline inspection of the exported public part is enough; never export a private key to do this). Out-of-the-box modules and certificates managed by ServiceNow will appear too; focus on the ones your teams created. Table and field names are as documented at the time of writing; confirm them on your release.
 
 A read-only scan for secrets in the wrong place:
 
 ```javascript
 // READ-ONLY: find likely hard-coded secrets in code and properties.
 // Prints WHERE a match is, never WHAT it is. Run in a clone or with session-only elevation.
-(function () {
+function auditHardCodedSecrets() {
     function line(m) { gs.info('[secrets] ' + m); }
 
     var patterns = [
@@ -2391,7 +2609,7 @@ A read-only scan for secrets in the wrong place:
             }
         }
     });
-})();
+}
 ```
 
 **Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. It deliberately never prints the matched text or property value, so the scan's own log does not become a copy of your secrets; open each record to judge the hit. The patterns are coarse: expect false positives (test values, variable names) and misses (encoded or split secrets). A confirmed hit means the secret is exposed to everyone who could read that record, so **rotate it at the source**, not just move it: assume it has been seen. Run it in production only with approval, because it reads all code.
@@ -2412,7 +2630,11 @@ A read-only scan for secrets in the wrong place:
 
 *"How do you approach encryption and post-quantum readiness on ServiceNow?"*
 
-"I separate what ServiceNow manages from what we configured. ServiceNow moves the platform's own cryptography; our KMF modules, integration certificates and secrets are ours. For field encryption I treat module access policies as decryption ACLs and test them: an account not authorised to decrypt should never see plaintext through the form, list, API or scripts, and I hunt for plaintext copies in notifications, reports and business rules. I test normal decryption with real test-account sessions and check impersonation separately. For post-quantum, the near-term risk is harvest-now-decrypt-later, so I inventory every algorithm we chose. I prefer AES-256 for symmetric specifications where appropriate, with a supported and tested migration or rotation process. Every RSA and elliptic-curve key and certificate gets an owner and a migration plan suited to its purpose: key establishment or digital signatures, for example. ServiceNow has announced a post-quantum product; I check which algorithms and components it actually supports before planning a migration. I also plan the Column Level Encryption migration before its December 2028 end of support, and I scan for secrets hard-coded in scripts and properties, because authorised server code may decrypt secrets, depending on module and execution context."
+"I separate what ServiceNow manages from what we configured. ServiceNow moves the platform's own cryptography; our KMF modules, integration certificates and secrets are ours. For field encryption I treat module access policies as decryption ACLs and test them: an account not authorised to decrypt should never see plaintext through the form, list, API or scripts, and I hunt for plaintext copies in notifications, reports and business rules. I test normal decryption with real test-account sessions and check impersonation separately. 
+
+"For post-quantum, the near-term risk is harvest-now-decrypt-later, so I inventory every algorithm we chose. I prefer AES-256 for symmetric specifications where appropriate, with a supported and tested migration or rotation process. Every RSA and elliptic-curve key and certificate gets an owner and a migration plan suited to its purpose: key establishment or digital signatures, for example. ServiceNow has announced a post-quantum product; I check which algorithms and components it actually supports before planning a migration. 
+
+"I also plan the Column Level Encryption migration before its December 2028 end of support, and I scan for secrets hard-coded in scripts and properties, because authorised server code may decrypt secrets, depending on module and execution context."
 :::
 
 ::: {.security}
@@ -2440,7 +2662,7 @@ A **MID Server** is a Java application you install on a host inside your network
 
 Its best-known security property is real. The MID Server **makes only outbound connections** to the instance, over HTTPS, so no firewall port has to open from the cloud into your data centre. The instance never connects in. Instead, it writes work into the **ECC queue** (`ecc_queue`) as *output* records addressed to a MID Server; the MID Server is notified (through AMB) or polls, picks up the work, runs it, and writes the results back as *input* records.
 
-That design moves the security question rather than removing it. The MID Server holds two things an attacker wants: **network reach** inside your perimeter, and **credentials** synchronised from the instance for Discovery and integrations. Security researchers have put the consequence plainly: given ServiceNow's design, administrator access on an instance leads to command execution on the MID Server. So there are two directions to review:
+The outbound connection design removes the need for inbound connections from the instance, but the MID Server still represents a trust boundary between the instance and your internal network. The MID Server holds two things an attacker wants: **network reach** inside your perimeter, and **credentials** synchronised from the instance for Discovery and integrations. Security researchers have put the consequence plainly: given ServiceNow's design, administrator access on an instance leads to command execution on the MID Server. So there are two directions to review:
 
 | Direction | The door | The question |
 |---|---|---|
@@ -2493,7 +2715,7 @@ The core MID Server opens no listening ports. **MID Server extensions** do: they
 | **Health Log Analytics log ingestion** | Log streams from Rsyslog, Filebeat or Winlogbeat agents | Network restriction and transport security <a href="#ref-111">[111]</a> |
 | **Custom listeners** | Whatever you built | Whatever you built |
 
-Two details deserve emphasis. The documented example address for pushing events to the MID Server is plain `http://`, so check that yours uses TLS. And ServiceNow warns that if the keystore certificate alias is left empty on a secure MID Web Server, the MID Server uses its own self-signed certificate and connecting clients skip certificate verification. <a href="#ref-103">[103]</a> <a href="#ref-107">[107]</a>
+The documented example address for pushing events to the MID Server is plain `http://`, so check that yours uses TLS. And ServiceNow warns that if the keystore certificate alias is left empty on a secure MID Web Server, the MID Server uses its own self-signed certificate and connecting clients skip certificate verification. <a href="#ref-103">[103]</a> <a href="#ref-107">[107]</a>
 
 The risk from a listener is **spoofing**. Anyone who can reach an unauthenticated listener can inject events, and events drive automation:
 
@@ -2507,7 +2729,7 @@ The risk from a listener is **spoofing**. Anyone who can reach an unauthenticate
 
 The MID Server host is a privileged server inside your network: it holds synchronised credentials and can reach whatever Discovery and your integrations need. ServiceNow's own hardening guidance includes running the MID Server in a **container**, OS-level controls such as seccomp or AppArmor on Linux, and **network controls that limit its outbound access** to what its work requires. It also names two specific risks: HTTP probes being used for **server-side request forgery** (restrict their destinations with a default-deny host firewall or an allow-list), and injection into WMI commands (limit WMI permissions and use host firewall rules). <a href="#ref-95">[95]</a> <a href="#ref-96">[96]</a>
 
-Two configuration items complete the picture. **Certificate check policies** decide whether the MID Server validates TLS certificates, hostnames and revocation on its own outbound connections; they should be on. And **credentials should be scoped**: credential aliases and ordering decide which credentials a MID Server tries against which targets, and a MID Server that holds domain-administrator credentials for every zone is a single point of total compromise. Prefer one MID Server (or cluster) per network zone, each with only that zone's credentials. <a href="#ref-99">[99]</a> <a href="#ref-66">[66]</a> <a href="#ref-223">[223]</a>
+Also review certificate validation and credential scope. **Certificate check policies** decide whether the MID Server validates TLS certificates, hostnames and revocation on its own outbound connections; they should be on. And **credentials should be scoped**: credential aliases and ordering decide which credentials a MID Server tries against which targets, and a MID Server that holds domain-administrator credentials for every zone is a single point of total compromise. Prefer one MID Server (or cluster) per network zone, each with only that zone's credentials. <a href="#ref-99">[99]</a> <a href="#ref-66">[66]</a> <a href="#ref-223">[223]</a>
 
 ### Example: the print-server button
 
@@ -2536,7 +2758,7 @@ A read-only starting audit:
 // READ-ONLY: MID Servers, their users, extensions, MID-side code, and who can drive the ECC queue.
 // Run in a clone or with session-only elevation. Does not modify inspected records; emits diagnostic logs.
 // Table and field names are as documented at the time of writing; confirm on your release.
-(function () {
+function auditMIDServers() {
     function line(m) { gs.info('[mid] ' + m); }
 
     // 1. MID Servers: status, validation and the user each one runs as.
@@ -2605,10 +2827,10 @@ A read-only starting audit:
         gr.query();
         while (gr.next()) { line('Writes to ecc_queue? ' + s[0] + ' "' + gr.getDisplayValue() + '"'); }
     });
-})();
+}
 ```
 
-**Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. Its output maps potential access paths from your instance into your network. Keep it with the security team. Out-of-box code also refers to `ecc_queue`; section 6 is a list of leads to read, and the ones that matter build payloads from user input or run for broad roles. Field names on `ecc_agent` and the extension context tables differ between releases, so a "(see record)" means open the record. The queue test in step 2 must use an agent name that matches no MID Server; check the name against the MID Server list before you run it.
+**Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. Its output maps potential access paths from your instance into your network. Keep it with the security team. Out-of-the-box code also refers to `ecc_queue`; section 6 is a list of leads to read, and the ones that matter build payloads from user input or run for broad roles. Field names on `ecc_agent` and the extension context tables differ between releases, so a "(see record)" means open the record. The queue test in step 2 must use an agent name that matches no MID Server; check the name against the MID Server list before you run it.
 
 ### Common mistakes
 
@@ -2626,7 +2848,11 @@ A read-only starting audit:
 
 *"Is the MID Server a security risk if it only makes outbound connections?"*
 
-"The outbound-only design is genuinely good: the cloud never connects into the network. But the MID Server still runs whatever ECC queue records tell it to, with network reach and stored credentials, so the questions move. From the instance side: who can insert output records into ecc_queue, who holds mid_server, what custom code queues work on a user's behalf, especially with payloads built from form fields, which is command injection, and who can write MID Server Script Includes, script files and JARs. I test queue access safely by inserting a record addressed to a MID name that doesn't exist. From the network side: extensions add listeners, like the SNMP trap collector and the MID Web Server, so I check which run, whether they enforce protocol-appropriate authentication and confidentiality, such as TLS for web listeners and SNMPv3 authentication and privacy for traps, and whether user or visitor networks can reach them, because spoofed events can drive automation. And then the basics: one user per MID Server, mutual authentication, approval for every validation, hardened hosts, outbound limits, and credentials scoped per zone."
+"The outbound-only design is genuinely good: the cloud never connects into the network. But the MID Server still runs whatever ECC queue records tell it to, with network reach and stored credentials, so the questions move. From the instance side: who can insert output records into ecc_queue, who holds mid_server, what custom code queues work on a user's behalf, especially with payloads built from form fields, which is command injection, and who can write MID Server Script Includes, script files and JARs. I test queue access safely by inserting a record addressed to a MID name that doesn't exist. 
+
+"From the network side: extensions add listeners, like the SNMP trap collector and the MID Web Server, so I check which run, whether they enforce protocol-appropriate authentication and confidentiality, such as TLS for web listeners and SNMPv3 authentication and privacy for traps, and whether user or visitor networks can reach them, because spoofed events can drive automation. 
+
+"And then the basics: one user per MID Server, mutual authentication, approval for every validation, hardened hosts, outbound limits, and credentials scoped per zone."
 :::
 
 ::: {.security}
@@ -2648,7 +2874,7 @@ A read-only starting audit:
 **The question:** Beyond the big categories, where else does configuration quietly open a door, and what is the quick check for each?
 :::
 
-This chapter is a reference list. Each entry is a place configuration commonly goes wrong, with the one-line test. None is exotic; all are things a review finds on real instances. Earlier chapters explain the mechanisms; this one is the walk-the-perimeter checklist.
+Use this chapter as a reference: each entry describes a common configuration issue and how to test it, whether with a quick check or a more detailed test. None is exotic; all are things a review finds on real instances. Earlier chapters explain the mechanisms; this one is the walk-the-perimeter checklist.
 
 ### Record producers and catalog items that write privileged data
 
@@ -2676,7 +2902,7 @@ The script field is also code. Whoever can edit a UI action's script decides wha
 // Browser console probe: who can read and change UI action code.
 // Run it signed in as (or impersonating) the user under test, never as admin.
 // Authorised testing only. Part 2 changes data: sub-production only.
-(async function probeScriptFieldAccess() {
+async function probeScriptFieldAccess() {
     const TABLE = 'sys_ui_action';
     const FIELD = 'script';
     const TEST_ID = '';        // sys_id of an inactive "Rattle test ..." record
@@ -2765,7 +2991,7 @@ The script field is also code. Whoever can edit a UI action's script decides wha
         console.log('Write: unexpected result (HTTP ' + write.status +
             '). Ask an admin to check the record.');
     }
-})();
+}
 ```
 
 What the results mean:
@@ -2775,7 +3001,7 @@ What the results mean:
 - **HTTP 403, or the field unchanged:** the door is closed. The Table API can quietly drop a field the user may not write and still answer as if all went well, which is why the probe reads the record back instead of trusting the response.
 - **FINDING:** the user can change code that runs on the server for everyone who clicks the button. Treat it as an escalation path: find the role, group or ACL that allows it (Chapter 13) and remove it.
 
-The test goes through the API rather than the form on purpose. A script field that looks read-only on the form may be read-only only because of a UI policy, which runs in the browser; the API shows what the ACLs actually allow (Chapter 1).
+Test through the API rather than through the form. A script field that looks read-only on the form may be read-only only because of a UI policy, which runs in the browser; the API shows what the ACLs actually allow (Chapter 1).
 
 **Security notes on this code.** The script sends the session token only to the instance's own API, prints neither the token nor any code, and changes nothing unless you set both `WRITE_TEST` and `TEST_ID`. The write test leaves a trace on purpose: the change and its undo appear in the record's history and, because UI actions are configuration, usually in the user's current update set as well. An administrator deletes the test record and that update set entry afterwards. The trace doubles as a detection test: did anything alert when a non-administrator edited code? Browsers may ask you to type "allow pasting" before your first paste into the console. The warning is there because pasting code you have not read hands over your session, so read this script before you run it, and never paste console code from a ticket, chat or web page. Set `FIELD` to `'condition'` to test the condition the same way. To test other code tables, change `TABLE`, for example to `sys_script` for business rules or `sys_script_include` for Script Includes.
 
@@ -2813,21 +3039,21 @@ An inbound message can also be an identity or approval path. Review automatic us
 
 ### When untrusted content becomes active
 
-An inbound email can also open a door without asking the inbound action to perform a privileged operation. The message enters the instance as data, and the person or automation that reads the record later may have far more privilege than the sender. An externally writable field is not necessarily harmless just because it contains text.
+Inbound email can create a security risk even when the inbound action performs no privileged operation. The message enters the instance as data, and the person or automation that reads the record later may have far more privilege than the sender. An externally writable field is not necessarily harmless just because it contains text.
 
-First establish how the content is stored and how it is displayed. The standard Incident description is ordinarily a string, not a journal or HTML field; Additional comments and Work notes are journal fields. Customers sometimes change the description to HTML to preserve email formatting. Inbound actions can take the plain text body (`email.body_text`) or the HTML body (`email.body_html`); a flow can also map email content to fields. A string can still become markup if a custom component interprets it as HTML later. Journal fields have a special mechanism: HTML inside `[code]` and `[/code]` can render when the property allows it. Ordinary HTML markup outside that mechanism is normally escaped in the journal renderer, and the default sanitizer prevents script elements. Confirm the dictionary type, overrides and renderer for each actual interface, not just what the form looks like. <a href="#ref-251">[251]</a> <a href="#ref-261">[261]</a> <a href="#ref-262">[262]</a>
+First establish how the content is stored and how it is displayed. The standard Incident description is ordinarily a string, not a journal or HTML field; Additional comments and Work notes are journal fields. Customers sometimes change the description to HTML to preserve email formatting. Inbound actions can take the plain text body (`email.body_text`) or the HTML body (`email.body_html`); a flow can also map email content to fields. A string can still become markup if a custom component interprets it as HTML later. Journal fields have a special mechanism: HTML inside `[code]` and `[/code]` can render when the property allows it. Ordinary HTML markup outside that mechanism is normally escaped in the journal renderer, and the default sanitiser prevents script elements. Confirm the dictionary type, overrides and renderer for each actual interface, not just what the form looks like. <a href="#ref-251">[251]</a> <a href="#ref-261">[261]</a> <a href="#ref-262">[262]</a>
 
 Three distinct risks run through the same input path:
 
 - **Phishing through the record.** A customer sends the case handler a link to supposed evidence of a damaged product, a failed payment or an incomplete delivery. HTML can hide the actual URL behind a plausible label, and the employee is now looking at a trusted corporate application rather than their spam folder. A sanitised and perfectly valid HTTPS hyperlink can still lead to a phishing page or an unwanted download. Even disabling HTML cannot stop a user copying a malicious URL or an interface linkifying plain text. No platform vulnerability is required for this to be a credible attack. Review what the mail gateway inspects or rewrites, whether protection is retained when the text is copied or transformed, and whether any address accepts mail directly outside that gateway's path.
-- **Stored cross-site scripting (XSS).** If untrusted markup survives sanitization and is interpreted as executable JavaScript in the instance's browser origin, simply opening the record or its preview could be enough. The script could potentially read information or perform operations with the viewer's existing session, subject to the viewer's rights and the other effective controls. An elevated administrator or user with sensitive business permissions makes the potential impact greater. The attacker does not have to steal a session cookie to act through the session; multi-factor authentication and HttpOnly cookies do not on their own prevent script execution in an already authenticated page. A literal `<script>` tag in a stored string is not proof of XSS: executable context matters, and dangerous markup also includes event-handler attributes and unsafe URL schemes. Correct output encoding and sanitization make this much less likely; a renderer that accepts raw HTML or an unsafe sanitizer exception makes it a real finding to verify. <a href="#ref-133">[133]</a> <a href="#ref-251">[251]</a> <a href="#ref-253">[253]</a> <a href="#ref-254">[254]</a>
+- **Stored cross-site scripting (XSS).** If untrusted markup survives sanitisation and is interpreted as executable JavaScript in the instance's browser origin, simply opening the record or its preview could be enough. The script could potentially read information or perform operations with the viewer's existing session, subject to the viewer's rights and the other effective controls. An elevated administrator or user with sensitive business permissions makes the potential impact greater. The attacker does not have to steal a session cookie to act through the session; multi-factor authentication and HttpOnly cookies do not on their own prevent script execution in an already authenticated page. A literal `<script>` tag in a stored string is not proof of XSS: executable context matters, and dangerous markup also includes event-handler attributes and unsafe URL schemes. Correct output encoding and sanitisation make this much less likely; a renderer that accepts raw HTML or an unsafe sanitiser exception makes it a real finding to verify. <a href="#ref-133">[133]</a> <a href="#ref-251">[251]</a> <a href="#ref-253">[253]</a> <a href="#ref-254">[254]</a>
 - **Indirect prompt injection.** An AI skill or agent reading the same record may interpret attacker-written language as an instruction. The script tag need never execute and links need not be followed. Even the plain text part of an email can be enough to affect a model's behaviour. A read-only summariser can produce a misleading recommendation or leak data available to it; an agent with excessive rights or tools may also attempt an unapproved action. The actual risk depends on what it can reach, what tools it can invoke and which controls independently enforce authorisation (Chapter 12). <a href="#ref-263">[263]</a>
 
-These are different tests. Proving that the sanitizer strips executable markup tells you nothing about whether a link points to a phishing page, or whether an agent treats quoted instructions as authority. ServiceNow's security properties for code tags and HTML fields, and their limitations, are in Chapter 14.
+These are different tests. Proving that the sanitiser strips executable markup tells you nothing about whether a link points to a phishing page, or whether an agent treats quoted instructions as authority. ServiceNow's security properties for code tags and HTML fields, and their limitations, are in Chapter 14.
 
-**Example: the missing delivery photograph.** In a hypothetical Harborline customer service workflow, a subcontractor emails a report that a replacement part arrived damaged. A custom inbound action copies the HTML body into a rich-text case field. A customised workspace preview was intended to preserve suppliers' tables and formatting. The tester sends a synthetic message with a link labelled as a delivery photograph, pointing to an approved mock destination. In the clone, the employee's view shows the friendly label rather than the destination; a controlled click reaches the mock service. A second fixture includes inert bold formatting. The preview renders the markup, showing that an HTML interpretation path exists, but not that JavaScript can execute.
+**Example: the missing delivery photograph.** In Harborline's customer service workflow, a subcontractor emailed a report that a replacement part had arrived damaged. A custom inbound action copied the HTML body into a rich-text case field. A customised workspace preview was intended to preserve suppliers' tables and formatting. The tester sent a synthetic message with a link labelled as a delivery photograph, pointing to an approved mock destination. In the clone, the employee's view showed the friendly label rather than the destination; a controlled click reached the mock service. A second test message included inert bold formatting. The preview rendered the markup, showing that an HTML interpretation path existed, but not that JavaScript could execute.
 
-Now follow the same case to the AI assistant. It reads the complaint, summarises it for the handler and can suggest or perform case updates. A synthetic instruction in the customer's own note asks for the test case to be marked with `rtd-test`, an operation outside the summariser's purpose. The tester checks the actual tool-call and record evidence, not just the answer displayed to the handler. If an unapproved tag appears, the test has demonstrated an unwanted action without touching a real shipment. The threat to a production workflow would be an unauthorised case or refund decision, not the tag itself. This is the same type of trust-boundary failure as the visitor note in Chapter 12, without requiring an executable script.
+The same case then reached the AI assistant, which read the complaint, summarised it for the handler and could suggest or perform case updates. A synthetic instruction in the customer's own note asked for the test case to be marked with `rtd-test`, an operation outside the summariser's purpose. The tester checked the actual tool-call and record evidence, not just the answer displayed to the handler. If an unapproved tag appeared, it would demonstrate an unwanted action without touching a real shipment. The threat to a production workflow would be an unauthorised case or refund decision, not the tag itself. This is the same type of trust-boundary failure as the visitor note in Chapter 12, without requiring an executable script.
 
 The remediation is different at each door. Keep the original message where authorised staff can review it safely; copy text to the ordinary case fields by default, and render only the limited, sanitised markup that a genuine business need requires. Show the link destination, restrict active content and review outbound link protection. Make the summarisation tool read-only and scoped to the authorised case context; place updates and communications behind narrow, independently authorised tools with verified recipients and appropriate supervision. Configure AI Guardian to block prompt injection for the relevant skills (Chapter 12). Repeat all three tests.
 
@@ -2857,7 +3083,7 @@ A scoped application declares what other scopes may do with its tables and scrip
 
 **Test:** review cross-scope privileges (`sys_scope_privilege`) like role grants: who granted, why, still needed. Confirm runtime access is enforcing, not just tracking, where it matters.
 
-Table Application Access settings, the permitted cross-scope operations (read, create, update and delete), and the separate *Allow access to this table via web services* setting deserve a review too. On supported resources, inspect *Accessible from* and Restricted Caller Access. Caller Tracking automatically permits and records calls; Caller Restriction requires explicit approval for the relevant cross-scope access. Review the restricted-caller records (`sys_restricted_caller_access`), requested and invalidated grants, scope-wide approvals and the changes that invalidated approved calling resources. An application scope permission is not a substitute for user ACLs. <a href="#ref-182">[182]</a> <a href="#ref-183">[183]</a> <a href="#ref-184">[184]</a>
+Table *Application Access* settings, the permitted cross-scope operations (read, create, update and delete), and the separate *Allow access to this table via web services* setting deserve a review too. On supported resources, inspect *Accessible from* and *Restricted Caller Access*. *Caller Tracking* automatically permits and records calls; *Caller Restriction* requires explicit approval for the relevant cross-scope access. Review the restricted-caller records (`sys_restricted_caller_access`), requested and invalidated grants, scope-wide approvals and the changes that invalidated approved calling resources. An application scope permission is not a substitute for user ACLs. <a href="#ref-182">[182]</a> <a href="#ref-183">[183]</a> <a href="#ref-184">[184]</a>
 
 **Test:** in a clone use two approved synthetic calling applications, one entitled to the operation and one not. Confirm the operation succeeds only for the intended scope, and independently test the user or service identity's permissions. Review blanket approvals, tracking-only configurations and changes in cross-scope privileges. Alert when new cross-scope rights are permitted.
 
@@ -2946,25 +3172,25 @@ Some of the most interesting doors open when two legitimate pieces of configurat
 
 Imagine a receptionist who is allowed to submit a maintenance request, and a facilities supervisor who is allowed to open a restricted building. You would not give the receptionist the supervisor's keys. But suppose the supervisor opens any door mentioned in a request without checking who requested it or why. You have achieved much the same result without ever handing over a key.
 
-This is the *confused deputy*: a trusted service uses its own authority on behalf of someone who does not have that authority. A good ACL can keep a user out of a table while a flow, acting with quite different permissions, writes to that table on the user's behalf. There need not be a single failed ACL for the business operation to be wrong.
+This illustrates the *confused deputy* problem: a trusted service uses its own authority on behalf of someone who does not have that authority. A good ACL can keep a user out of a table while a flow, acting with quite different permissions, writes to that table on the user's behalf. The business operation can therefore be unauthorised even when every ACL works correctly.
 
 ### Three identities, not one
 
 When you review a flow in Workflow Studio, the unified environment that now incorporates Flow Designer, write down three things: the identity permitted to start the work, the identity under which the platform work runs, and the identity used to perform any external operation. They are not necessarily the same account. <a href="#ref-151">[151]</a> <a href="#ref-152">[152]</a>
 
 - **The initiator.** A record change, a request, a schedule, an inbound message or another automation may start the flow. Identify who can supply data to the trigger, including people who never see the flow itself. <a href="#ref-149">[149]</a> <a href="#ref-150">[150]</a>
-- **Run As.** The System User is a privileged execution context, not a continuation of the requester's permissions. A flow configured to run as the initiating user normally uses that user's roles; where *Run with roles* is configured, the selected roles replace the user's normal roles. Confirm the actual configuration of the flow and its subflows: each has its own execution settings and role assignments rather than inheriting the parent's configured roles. Copying a flow can also remove assigned roles. Some triggers have special rules; inbound email flows, for instance, run as the initiating user, which is the recognised sender or the Guest user if the sender is not recognised. Consult the documentation for the trigger you use. Inspect the invocation path as well: some legacy FlowAPI methods have their own execution-identity behaviour rather than honouring the configured *Run As* setting. Consult the documentation for the specific method and release, and verify the effective identity under which the operation runs. <a href="#ref-147">[147]</a> <a href="#ref-148">[148]</a> <a href="#ref-149">[149]</a> <a href="#ref-226">[226]</a> <a href="#ref-154">[154]</a>
+- ***Run As*.** The System User is a privileged execution context, not a continuation of the requester's permissions. A flow configured to run as the initiating user normally uses that user's roles; where *Run with roles* is configured, the selected roles replace the user's normal roles. Confirm the actual configuration of the flow and its subflows: each has its own execution settings and role assignments rather than inheriting the parent's configured roles. Copying a flow can also remove assigned roles. Some triggers have special rules; inbound email flows, for instance, run as the initiating user, which is the recognised sender or the Guest user if the sender is not recognised. Consult the documentation for the trigger you use. Inspect the invocation path as well: some legacy FlowAPI methods have their own execution-identity behaviour rather than honouring the configured *Run As* setting. Consult the documentation for the specific method and release, and verify the effective identity under which the operation runs. <a href="#ref-147">[147]</a> <a href="#ref-148">[148]</a> <a href="#ref-149">[149]</a> <a href="#ref-226">[226]</a> <a href="#ref-154">[154]</a>
 - **The connection.** An IntegrationHub action may use a connection and credential alias with authority in another system. A restricted ServiceNow identity is not evidence that the credential in that system is equally restricted. <a href="#ref-66">[66]</a> <a href="#ref-67">[67]</a>
 
-A flow running as the initiating user is a useful default, not proof that every operation enforces authorisation. Inspect scripted actions, called Script Includes and steps that retrieve or write records. A server API that does not automatically enforce ACLs is still such an API, regardless of the label on its containing flow. Inspect authorisation at the entrance to reusable subflows, too. A caller from a different application may not have passed the checks that the original designer expected. <a href="#ref-154">[154]</a> <a href="#ref-155">[155]</a>
+A flow running as the initiating user is a useful default, not proof that every operation enforces authorisation. Inspect scripted actions, called Script Includes and steps that retrieve or write records. A flow's execution label does not change whether the server APIs it calls automatically enforce ACLs. Chapter 6 explains why a legitimate request can require privileged internal record operations and why authority to request the work must be assessed separately. Inspect authorisation at the entrance to reusable subflows, too. A caller from a different application may not have passed the checks that the original designer expected. <a href="#ref-154">[154]</a> <a href="#ref-155">[155]</a>
 
 ### Example: the after-hours request with two destinations
 
-Harborline's facilities application accepts an after-hours access request for a building. The requester cannot grant access directly; an approved request starts a flow using a restricted integration credential in the badge system. The original design had one building field and one approver. An enhancement added a work location and a separate, requester-editable destination field for the badge system to support temporary contractors. The approval screen shows the work location; the downstream action uses the destination. Both are genuine pieces of business data, but their meanings have drifted apart.
+Harborline's facilities application accepted after-hours access requests for buildings. The requester could not grant access directly; an approved request started a flow using a restricted integration credential in the badge system. The original design had one building field and one approver. An enhancement added a work location and a separate, requester-editable destination field for the badge system to support temporary contractors. The approval screen showed the work location; the downstream action used the destination. Both were genuine pieces of business data, but their meanings had drifted apart.
 
-In the clone, the team creates two imaginary buildings and a simulated badge service. The requester is entitled to one building, not both. The team submits a synthetic request in which the work location refers to the permitted building, but the requester-editable destination refers to the other one. The decision covers the work location, not the destination sent to the simulated service. The mock service records an unexpected instruction. The requester still could not write to the protected badge table directly; the problem was what the automation treated as an approved request.
+In the clone, the team created two test buildings and a simulated badge service. The requester was entitled to one building, not both. The team submitted a synthetic request in which the work location referred to the permitted building, but the requester-editable destination referred to the other one. The decision covered the work location, not the destination sent to the simulated service. The mock service recorded an unexpected instruction. The requester still could not write to the protected badge table directly; the problem was what the automation treated as an approved request.
 
-The fix is to derive one canonical destination on the server, bind the authorisation to the requester, building, dates and operation, and check that binding immediately before privileged work. A material change requires a new decision. The credential is narrowed and the mock service rejects instructions outside its scope. No real badge is issued.
+The fix was to derive one canonical destination on the server, bind the authorisation to the requester, building, dates and operation, and check that binding immediately before privileged work. A material change required a new decision. The team narrowed the credential and the mock service rejected instructions outside its scope. No real badge was issued.
 
 ### The other ways an automation starts
 
@@ -2976,7 +3202,7 @@ Review who can design, change, activate and publish flows, subflows and action s
 
 1. **Inventory the active paths.** Record the trigger or invocation method, *Run As* setting, assigned roles, actions and connection aliases. Include scheduled jobs, event consumers and legacy workflows. Flag privileged operations originating from requester-controlled triggers as potential findings, not proved vulnerabilities.
 2. **Trace an operation backwards.** Start at a sensitive write or external action and follow its inputs to their first untrusted source. Find the business authorisation check, not just input validation or an approval flag.
-3. **Test two requests in a cleaned clone.** With test users and synthetic targets, prove that the entitled operation completes and that the unauthorised operation produces no protected write or external instruction. Route all connectors to simulated services. Include a material change to a request after approval.
+3. **Test two requests in a cleaned clone.** With test users and synthetic targets, prove that the permitted operation completes and that the unauthorised operation produces no protected write or external instruction. Route all connectors to simulated services. Include a material change to a request after approval.
 4. **Check child steps.** Verify the execution settings, permissions and connection associated with each subflow or reusable action, including after copying or redeploying it. Check the resulting record and mock destination, not just the flow status.
 5. **Make sure blue saw it.** Correlate the initiator, operation, approval, context and mock result. Alert on unapproved changes to the *Run As* setting, connection configuration, action scripts and published definitions. Check the configured flow execution reporting level: detailed execution reporting is not generated by default during normal operations, even though a test generates details. Enable the level needed for the review, balancing evidence against performance and sensitive data. Do not assume every invocation produces execution details: the ScriptableFlowRunner `quick()` method does not create execution details or context records even when reporting is enabled. Verify the evidence available for the actual execution path and use appropriate independent logs or detection where needed. Protect flow execution details; they can contain sensitive input and output.
 
@@ -2998,8 +3224,8 @@ Review who can design, change, activate and publish flows, subflows and action s
 ::: {.security}
 **The security lens**
 
-- A trigger is a call surface, and an asynchronous hand-off is a trust boundary.
-- The authorisation decision must survive the whole journey, including retries and changes to the request.
+- **A trigger is a call surface.** An asynchronous hand-off is a trust boundary.
+- **Authorisation must survive the whole journey.** That includes retries and changes to the request.
 - **Physical angle.** A simulated access instruction is sufficient evidence. Never test against a live badge controller, lift, alarm or building access system.
 :::
 
@@ -3015,13 +3241,13 @@ Review who can design, change, activate and publish flows, subflows and action s
 
 ### The idea in plain words
 
-Chapter 5 looked at the older UI pages and macros; Chapter 9 looked at client-callable Script Includes. A Configurable Workspace built with UI Builder puts another layer between the browser and the records that the user works on. Components bind to data resources, including server data, operations and transforms. Some resources are inherited from the experience or shared from another application. The separation makes an experience easier to build. It does not make the data safer by itself. <a href="#ref-156">[156]</a>
+Chapter 5 looked at the older UI pages and macros; Chapter 9 looked at client-callable Script Includes. A configurable workspace built with UI Builder puts another layer between the browser and the records that the user works on. Components bind to data resources, including server data, operations and transforms. Some resources are inherited from the experience or shared from another application. This separation simplifies development, but does not itself protect the data. <a href="#ref-156">[156]</a>
 
 Distinguish three gates: who may open the experience or page, who may execute the resource or operation, and which records, fields and actions that execution is authorised to use. An audience or page variant selects the experience a user sees. It cannot replace record and field ACLs or server-side authorisation of an operation. Inspect the applicable data broker execution ACLs and resource permissions in your release. For scripted and composite resources, follow the server-side calls; do not infer permissions from the component's name. <a href="#ref-157">[157]</a> <a href="#ref-156">[156]</a> <a href="#ref-29">[29]</a> <a href="#ref-228">[228]</a>
 
 ### Door 1: data returned, but never drawn
 
-The question is not merely whether a component displays a field. It is whether the response contains the field. A resource intended for a details panel may retrieve a wide object and let the browser select three values. A transform may combine a carefully protected record with information from a custom script. A resource intended for an internal page may later be reused on an experience for external users. All three can expose information beyond the intended audience.
+Check whether the response contains a field, not just whether the component displays it. A resource intended for a details panel may retrieve a wide object and let the browser select three values. A transform may combine a carefully protected record with information from a custom script. A resource intended for an internal page may later be reused on an experience for external users. All three can expose information beyond the intended audience.
 
 Limit resources to the fields and records the component needs. Enforce the caller's record and field permissions at the data source; use `GlideRecordSecure` where appropriate, plus explicit authorisation when an operation has a business constraint beyond ACLs. Check queries against the intended data scope and query-time security controls (Chapter 8), and avoid forwarding unrestricted nested objects. Review a change to the output contract like a change to an API. <a href="#ref-156">[156]</a> <a href="#ref-157">[157]</a> <a href="#ref-29">[29]</a> <a href="#ref-228">[228]</a>
 
@@ -3031,9 +3257,9 @@ A component can invoke an operation when the user selects a row, presses a butto
 
 ### Example: the bed-management tile that knew too much
 
-Harborline builds a workspace for facilities staff to see whether a fictitious hospital room is available for cleaning. The tile shows the room number, availability and last cleaning time. The team reuses a resource written for a clinical coordinator's page. The original response also contains a field holding a synthetic patient precaution code. The facilities tile has no place to render that field, so nobody spots it in a screen review.
+Harborline built a workspace for facilities staff to see whether a hospital room was available for cleaning. The tile showed the room number, availability and last cleaning time. The team reused a resource written for a clinical coordinator's page. The original response also contained a field holding a synthetic patient precaution code. The facilities tile had no place to render that field, so nobody spotted it in a screen review.
 
-In the clone the authorised coordinator can read the synthetic clinical field but the facilities tester cannot. Comparing the intended output contracts with the responses reveals that the facilities page still receives the marker. The fix is a separate, minimal facility-facing resource, with appropriate execution and record permissions and an explicit output containing only the room's operational status. The original resource is not broadened to accommodate the tile. A subsequent review uses an assertion against the response, not a screenshot.
+In the clone, the authorised coordinator could read the synthetic clinical field but the facilities tester could not. Comparing the intended output contracts with the responses revealed that the facilities page still received the marker. The fix was a separate, minimal facility-facing resource, with appropriate execution and record permissions and an explicit output containing only the room's operational status. The original resource was not broadened to accommodate the tile. A subsequent review used an assertion against the response, not a screenshot.
 
 ### How to test it
 
@@ -3053,7 +3279,7 @@ In the clone the authorised coordinator can read the synthetic clinical field bu
 ::: {.tip}
 **In an interview**
 
-*"How would you review security in a Configurable Workspace?"*
+*"How would you review security in a configurable workspace?"*
 
 "I review three gates: experience access, resource execution, and record or operation authorisation. I inspect shared resources, follow the server-side code, and compare the actual responses of two test accounts against their allowed data. I test operations separately, because a hidden button is not a server decision."
 :::
@@ -3061,8 +3287,8 @@ In the clone the authorised coordinator can read the synthetic clinical field bu
 ::: {.security}
 **The security lens**
 
-- Data that arrives in the browser is disclosed already (Chapter 1).
-- Reuse across applications can change a resource's audience without changing its implementation.
+- **Data sent is data disclosed.** Data that arrives in the browser is disclosed already (Chapter 1).
+- **Reuse can widen the audience.** Reuse across applications can change a resource's audience without changing its implementation.
 - **Physical angle.** A facilities dashboard needs room availability, not the occupant's identity, clinical condition or security arrangements.
 :::
 
@@ -3083,26 +3309,26 @@ Domain separation lets organisations share an instance while separating data and
 
 ### Three ways to see another domain
 
-The hierarchy is only the first of the visibility rules. By default, users have domain visibility into their own domain and those below it; record access still depends on ACLs and other controls. A *Contains Domains* relationship gives a domain visibility across the hierarchy; it grants visibility into data, not access to separated processes, and depends on the domain selected in the domain picker. A *Visibility Domains* assignment permits particular users or groups to see another domain and its descendants independently of the domain picker selection. Group membership can therefore change domain visibility without changing a user's roles. These exceptions should be explicit, justified and reviewed, not added casually to solve a missing-record ticket. <a href="#ref-158">[158]</a> <a href="#ref-159">[159]</a>
+Domain visibility depends on more than the hierarchy. By default, users have domain visibility into their own domain and those below it; record access still depends on ACLs and other controls. A *Contains Domains* relationship gives a domain visibility across the hierarchy; it grants visibility into data, not access to separated processes, and depends on the domain selected in the domain picker. A *Visibility Domains* assignment permits particular users or groups to see another domain and its descendants independently of the domain picker selection. Group membership can therefore change domain visibility without changing a user's roles. These exceptions should be explicit, justified and reviewed, not added casually to solve a missing-record ticket. <a href="#ref-158">[158]</a> <a href="#ref-159">[159]</a>
 
 Read the domain tree from the top down and from its leaves back up. Two sibling customer domains generally should not see each other's private records, whereas a correctly authorised service desk in a parent domain may need visibility into both. Review who can select domains or administer the hierarchy; the domain picker is not a substitute for enforced visibility rules. Records in the global domain or on tables without domain separation need their own review.
 
 ### Assignment is part of authorisation
 
-A record's `sys_domain` is not just a filing label. Incorrect assignment can give an audience access to a record meant for another customer, or hide it from the rightful owner. Review creation, imports, integrations, references and company-based assignment rules. Inspect defaults, unassigned records and code that moves records between domains. Verify that only authorised functions can change the domain or the business attribute from which it is derived. A caller-provided company field is not proof of the caller's customer identity. <a href="#ref-159">[159]</a>
+A record's `sys_domain` affects its visibility. Incorrect assignment can give an audience access to a record meant for another customer, or hide it from the rightful owner. Review creation, imports, integrations, references and company-based assignment rules. Inspect defaults, unassigned records and code that moves records between domains. Verify that only authorised functions can change the domain or the business attribute from which it is derived. A caller-provided company field is not proof of the caller's customer identity. <a href="#ref-159">[159]</a>
 
 Review every application that supports the business process: references and display values, related records, attachments, CMDB relationships, exports, scheduled reports, flows, and inbound and outbound integrations. A service account may legitimately operate across domains; that does not authorise it to send records for the wrong customer. Establish its effective domain context and explicitly constrain the customers and operations it serves. <a href="#ref-162">[162]</a>
 
 ### Example: the shared printer maintenance queue
 
-Harborline's payments subsidiary and hospitals share a facilities service desk but are separated into fictional sibling domains in the test instance. A maintenance import receives equipment tickets from both. A new source supplies a site name rather than the previous customer code; several names are identical. The transform's fallback assigns unresolved tickets to a shared domain, where both customer teams have visibility by design. Some tickets contain sensitive details about a restricted equipment room.
+Harborline's payments subsidiary and hospitals shared a facilities service desk but were separated into sibling domains in the test instance. A maintenance import received equipment tickets from both. A new source supplied a site name rather than the previous customer code; several names were identical. The transform's fallback assigned unresolved tickets to a shared domain, where both customer teams had visibility by design. Some tickets contained sensitive details about a restricted equipment room.
 
-In the clone, a ticket with a synthetic marker and an ambiguous site is accepted into the shared queue. A test user from the other domain can see it, despite the standard incident ACLs working correctly. The problem is not the shared service desk. It is the silent fallback on a failed identity mapping. The fix uses an authoritative mapping keyed by the integration's customer entitlement, isolates unresolved entries in a tightly restricted review queue, and adds negative tests for missing, ambiguous and mismatched customers. The central team may still handle both customers under its intended policy.
+In the clone, a ticket with a synthetic marker and an ambiguous site was accepted into the shared queue. A test user from the other domain could see it, despite the standard incident ACLs working correctly. The problem was not the shared service desk. It was the silent fallback on a failed identity mapping. The fix used an authoritative mapping keyed by the integration's customer entitlement, isolated unresolved entries in a tightly restricted review queue, and added negative tests for missing, ambiguous and mismatched customers. The central team could still handle both customers under its intended policy.
 
 ### How to test it
 
 1. **Draw the policy first.** Use two synthetic sibling domains, a parent-domain service account and, if intended, an explicit cross-domain exception. Write down which user can read, create and change which fixture, and what may go in a shared or global domain.
-2. **Review the configuration.** Inspect the hierarchy, Contains Domains relationships, individual and group Visibility Domains grants, domain assignments, membership changes and shared tables. Test the expected visibility when switching between permitted domain selections, including grants that remain effective regardless of the selection. Review each application's domain separation support rather than assuming that a field on a table proves separation.
+2. **Review the configuration.** Inspect the hierarchy, *Contains Domains* relationships, individual and group *Visibility Domains* grants, domain assignments, membership changes and shared tables. Test the expected visibility when switching between permitted domain selections, including grants that remain effective regardless of the selection. Review each application's domain separation support rather than assuming that a field on a table proves separation.
 3. **Prove both permitted and denied access.** Confirm authorised access to each sibling's own fixtures and denied access to the other's. Confirm the parent and explicitly entitled cross-domain user can do exactly what policy permits. Compare relevant lists, records, references, attachments, APIs and report results. No real customer data is needed.
 4. **Prove writes and asynchronous work.** In the clone, create fixtures through UI, import and API paths; use mocked downstream integrations. Verify resulting domain values and visibility. Confirm unwanted domain changes and ambiguous input are refused or isolated.
 5. **Watch the joins in the configuration.** Alert on unexpected hierarchy changes, visibility grants, group membership, assignment rules and movements of sensitive records into shared domains. Report unresolved assignments as potential security findings, not simply a data-quality statistic.
@@ -3110,7 +3336,7 @@ In the clone, a ticket with a synthetic marker and an ambiguous site is accepted
 ### Common mistakes
 
 - **Testing only as an administrator.** The question is what two different customers actually see.
-- **Calling an exception temporary without an expiry or owner.** Contains and Visibility Domains may defeat the separation policy if granted indiscriminately.
+- **Calling an exception temporary without an expiry or owner.** Contains and *Visibility Domains* may defeat the separation policy if granted indiscriminately.
 - **Assuming ACLs assign the right domain.** A correctly enforced ACL does not repair a wrongly classified record.
 - **Forgetting the shared layer.** Global configuration and non-domain-aware resources may remain shared; document that boundary honestly.
 
@@ -3125,8 +3351,8 @@ In the clone, a ticket with a synthetic marker and an ambiguous site is accepted
 ::: {.security}
 **The security lens**
 
-- Domain separation and ACLs are complementary, not interchangeable.
-- An assignment or exception change can cross a customer boundary without changing an ACL.
+- **Domain separation and ACLs work together.** They are complementary, not interchangeable.
+- **Watch domain assignments and exceptions.** An assignment or exception change can cross a customer boundary without changing an ACL.
 - **Physical angle.** A ticket disclosing another customer's restricted rooms can be sensitive even without personal information. Use invented sites in the test.
 :::
 
@@ -3142,27 +3368,27 @@ In the clone, a ticket with a synthetic marker and an ambiguous site is accepted
 
 ### The idea in plain words
 
-An ACL that says "the service owner may read this record" may be exactly what the business wants. It raises a second question: who can make someone the service owner? The permission depends on the integrity of an ownership field. A weak write ACL on that field can undo a good read ACL somewhere else. The same applies to managers, group managers, companies, departments, assigned approvers and relationships between CIs and services. A role review will not necessarily find these changes.
+An ACL granting read access to the service owner may meet the business requirement, but also raises a question: who can assign that ownership? The permission depends on the integrity of an ownership field. A weak write ACL on that field can undo a good read ACL somewhere else. The same applies to managers, group managers, companies, departments, assigned approvers and relationships between CIs and services. A role review will not necessarily find these changes.
 
 Draw the chain from the protected operation backwards to the data that decides it. Authority may come from an HR feed, a CMDB ownership relationship, a service request, a delegation record or a custom entitlement table. Each link needs an accountable source, narrow write access, validation of changes and evidence of the last change. Treat changes to security-bearing relationships as privilege changes even if no role record is touched (see *Data You Can Trust* and *Knowing What You Have*).
 
 ### Example: the owner who never received a role
 
-Harborline operates a custom disaster recovery application. Its role lets service coordinators see that a recovery plan exists, while a scripted ACL grants detailed access to the designated service owner and recovery team. A separate service inventory project lets coordinators maintain contact details for assigned services. The inventory form groups the contact fields together, and its field-level write permissions allow the authoritative owner field to be maintained as if it were an ordinary contact.
+Harborline operated a custom disaster recovery application. Its role let service coordinators see that a recovery plan existed, while a scripted ACL granted detailed access to the designated service owner and recovery team. A separate service inventory project let coordinators maintain contact details for assigned services. The inventory form grouped the contact fields together, and its field-level write permissions allowed the authoritative owner field to be maintained as if it were an ordinary contact.
 
-The team creates an invented service, an invented recovery plan and two test coordinators with identical roles. One is entitled to maintain contact information but not to read the plan. Using the synthetic service, the first coordinator tries to change the authoritative owner to themselves, an operation that should be refused. In the faulty configuration the change is accepted, and the coordinator can now open the protected recovery plan. The role list is identical before and afterwards. The fix separates editable contact information from authoritative ownership, requires a controlled change process for the owner, and audits and alerts on that change. The plan remains restricted to its intended owner and authorised recovery team.
+The team created a test service, a test recovery plan and two test coordinators with identical roles. One was entitled to maintain contact information but not to read the plan. Using the synthetic service, that coordinator tried to change the authoritative owner to themselves, an operation that should have been refused. In the faulty configuration the change was accepted, and the coordinator could now open the protected recovery plan. The role list was identical before and afterwards. The fix separated editable contact information from authoritative ownership, required a controlled change process for the owner, and audited and alerted on that change. The plan remained restricted to its intended owner and authorised recovery team.
 
 ### Approvals are permission-bearing records
 
-An approval record (commonly on `sysapproval_approver`, although not every application uses that table) is evidence about a decision, not a magic word. The question is whether the attributed approver was entitled to approve that exact object, operation, target and version at the relevant time. Check who can create approval records, alter approvers and states, cancel or replace decisions, and act through the UI, email or integration paths. Do not accept a state of Approved on its own as proof of a trustworthy decision.
+An approval record, commonly stored in `sysapproval_approver`, documents a decision attributed to an approver. Not every application uses this table. The question is whether the attributed approver was entitled to approve that exact object, operation, target and version at the relevant time. Check who can create approval records, alter approvers and states, cancel or replace decisions, and act through the UI, email or integration paths. Do not accept a state of *Approved* on its own as proof of a trustworthy decision.
 
 Delegation is another way authority changes without a role change. Review ordinary delegation and granular delegation where used; the latter supports more targeted task and approval delegation under rules and time bounds. Verify who may grant or receive delegation, permitted records and operations, the time window, who can extend it, and what happens when a delegator or delegate leaves. Define SoD and self-approval rules according to business policy, including on-behalf-of requests and legitimate exceptions. Check rather than assume that the workflow enforces them automatically. <a href="#ref-161">[161]</a>
 
 ### Example: the approval that stayed green
 
-A Harborline procurement flow requires an independent approver for recovery equipment over a threshold. The approved fixture specifies three units for the test site. Later the requester corrects the item's description, a permitted edit, and the form still shows Approved. The same post-approval editing functionality also allows changes to quantity, destination or purpose, none of which invalidates the approval. In the clone the team changes a material term of the synthetic order. The record now represents a substantially different order by the time the mock fulfilment action runs, while the decision is still green.
+A Harborline procurement flow required an independent approver for recovery equipment over a threshold. The approved test record specified three units for the test site. Later the requester corrected the item's description, a permitted edit, and the form still showed *Approved*. The same post-approval editing functionality also allowed changes to quantity, destination or purpose, none of which invalidated the approval. In the clone the team changed a material term of the synthetic order. The record represented a substantially different order by the time the mock fulfilment action ran, while the decision was still green.
 
-The team snapshots the material terms at approval, makes the approved version explicit and reopens the decision when those terms change. The fulfilment step validates the decision against the current operation before sending anything. Tests include an unchanged approved request, a changed material term, a valid delegate within the delegation period and a delegate with no authority. The test checks the simulated order instruction rather than relying on how the form looks.
+The team took a snapshot of the material terms at approval, made the approved version explicit and reopened the decision when those terms changed. The fulfilment step validated the decision against the current operation before sending anything. Tests included an unchanged approved request, a changed material term, a valid delegate within the delegation period and a delegate with no authority. The test checked the simulated order instruction rather than relying on how the form looked.
 
 ### How to test it
 
@@ -3190,8 +3416,8 @@ The team snapshots the material terms at approval, makes the approved version ex
 ::: {.security}
 **The security lens**
 
-- Protect the inputs to a permission decision as carefully as the decision itself.
-- Bind an approval to the material terms and verify it when privileged work is performed.
+- **Protect the inputs to a permission decision.** They deserve as much protection as the decision itself.
+- **Bind the approval to the material terms.** Verify it when privileged work is performed.
 - **Physical angle.** Ownership or delegation records may govern access to rooms, equipment or visitor lists. Synthetic relationships establish a finding without affecting anyone's real access.
 :::
 
@@ -3207,9 +3433,9 @@ The team snapshots the material terms at approval, makes the approved version ex
 
 ### The idea in plain words
 
-Chapter 10 is about requests coming in; Chapter 16 is about the MID Server. Turn the diagram round and ask who controls requests going out. An outbound REST message, SOAP operation, webhook, HTTP action, import fetching data from a URL or custom connector can reach a system that the original caller cannot reach directly. Where input can influence a server's network destination, that is a potential SSRF finding. Where the server sends information to an unauthorised recipient, it is a disclosure finding, even if both destinations are public internet services.
+Chapter 10 covers inbound requests and Chapter 16 the MID Server. Here the focus is on who controls outbound requests. An outbound REST message, SOAP operation, webhook, HTTP action, import fetching data from a URL or custom connector can reach a system that the original caller cannot reach directly. Where input can influence a server's network destination, that is a potential SSRF finding. Where the server sends information to an unauthorised recipient, it is a disclosure finding, even if both destinations are public internet services.
 
-ServiceNow's server-side `RESTMessageV2.setEndpoint()` can override the endpoint configured in a REST message. That is useful functionality. The security question is whether the destination and its associated credentials are fixed by trusted configuration or can be influenced by an unauthorised caller. HTTPS protects a connection to the selected destination; it does not prove that destination was authorised by the business. <a href="#ref-180">[180]</a>
+ServiceNow's server-side `RESTMessageV2.setEndpoint()` can override the endpoint configured in a REST message. Review whether the destination and its associated credentials are fixed by trusted configuration or can be influenced by an unauthorised caller. HTTPS protects a connection to the selected destination; it does not prove that destination was authorised by the business. <a href="#ref-180">[180]</a>
 
 ### Door 1: who may choose a destination
 
@@ -3221,9 +3447,9 @@ Associate credentials with the intended connection, service, scope and operation
 
 ### Example: the supplier acknowledgement
 
-Harborline's fictional equipment ordering application sends a confirmation to a supplier's registered integration endpoint. A supplier coordinator can maintain the supplier's ordinary website and contact email. An enhancement lets the confirmation use a configurable callback field to support a second supplier system. The field is treated as ordinary contact data, although the confirmation includes order details and uses the integration's service credential.
+Harborline's equipment ordering application sent a confirmation to a supplier's registered integration endpoint. A supplier coordinator could maintain the supplier's ordinary website and contact email. An enhancement let the confirmation use a configurable callback field to support a second supplier system. The field was treated as ordinary contact data, although the confirmation included order details and used the integration's service credential.
 
-Two test endpoints, both controlled by the team, simulate the approved supplier service and an unrelated service. Review of the field's writers shows that its callback configuration is editable by an identity not entitled to administer integrations. In the lab the wrong mock endpoint receives the synthetic confirmation. That is enough to demonstrate the trust-boundary failure. Use only synthetic credentials and payloads; the test does not touch a supplier or internal network service. The fix binds the supplier to an approved connection, makes changes subject to independent confirmation, and restricts the integration to approved destinations and credentials.
+Two test endpoints, both controlled by the team, simulated the approved supplier service and an unrelated service. Reviewing who could write to the field showed that its callback configuration was editable by an identity not entitled to administer integrations. In the lab the wrong mock endpoint received the synthetic confirmation. That was enough to demonstrate the trust-boundary failure. The team used only synthetic credentials and payloads; the test did not touch a supplier or internal network service. The fix bound the supplier to an approved connection, made changes subject to independent confirmation, and restricted the integration to approved destinations and credentials.
 
 ### How to test it
 
@@ -3251,8 +3477,8 @@ Two test endpoints, both controlled by the team, simulate the approved supplier 
 ::: {.security}
 **The security lens**
 
-- Outbound network authority is a privilege; do not let business input choose how to exercise it.
-- Protect endpoint configuration and credential assignment like privileged code.
+- **Outbound network authority is a privilege.** Do not let business input choose how to exercise it.
+- **Endpoint and credential configuration is privileged.** Protect endpoint configuration and credential assignment like privileged code.
 - **Physical angle.** Never point a test request at a live access-control server, building controller or medical device. A mock destination provides the same configuration evidence without the physical risk.
 :::
 
@@ -3278,7 +3504,7 @@ The code these tools write is usually **syntactically perfect and plausibly stru
 
 On ServiceNow, the insecure choices are the ones this book has catalogued: plain `GlideRecord` in a client-callable Script Include, a table name accepted as a parameter "for flexibility", a user's string passed into `addEncodedQuery()`, `no_escape` to make some HTML render, a hard-coded API key, a new table with no ACLs, a test that passes because it ran as `admin`. An AI assistant has read a great deal of public ServiceNow code, and public code contains every one of these.
 
-So the starting point is simple. **Treat AI-written code as code from a fast, capable, new team member who has never seen your instance**: useful, often right, sometimes confidently wrong, and always reviewed. The person who asked for it remains its author and is accountable for it. The rest of this chapter is about making that review effective, in six layers:
+**Treat AI-written code as code from a fast, capable, new team member who has never seen your instance**: useful, often right, sometimes confidently wrong, and always reviewed. The person who asked for it remains its author and is accountable for it. Use six layers to make that review effective:
 
 | Layer | The control | What it catches |
 |---|---|---|
@@ -3293,9 +3519,9 @@ So the starting point is simple. **Treat AI-written code as code from a fast, ca
 
 Most of what goes wrong starts with the request. "Build me a widget that shows a user's open requests" gets you a widget; it does not get you a secure one, because the model will choose whatever pattern is most common in its training data. Three habits change that:
 
-- **State the security requirements in the request.** Who may use the feature, which data they may see, which roles exist, and the non-negotiables: "the server code must use `GlideRecordSecure`", "accept no table or field names from the client", "every new table needs read, write, create and delete ACLs requiring role X", "no secrets in code: use a credential alias". Ask the assistant to list the security considerations and assumptions it made, and anything it could not verify.
+- **State the security requirements in the request.** Who may use the feature, which data they may see, which roles exist, and the non-negotiables: "user-facing record access must use `GlideRecordSecure` or explicit ACL checks; justify and separately authorise privileged internal work", "accept no table or field names from the client", "every new table needs read, write, create and delete ACLs requiring role X", "no secrets in code: use a credential alias". Ask the assistant to list the security considerations and assumptions it made, and anything it could not verify.
 - **Give it real context.** The release family, whether the work is in a scoped application or global, the tables and fields involved, the roles and existing ACLs, and the conventions your team follows. Much of what looks like a bug in AI code is a confident guess filling a gap you left: a method that exists in global scope but not in a scoped application (for example `gs.log`, which scoped applications cannot call), a property name that never existed, an API from an older release.
-- **Plan first, build second, in small pieces.** Ask for a plan, check it, then ask for one piece at a time. Small changes can be reviewed properly; a 1,500-line application generated in one go cannot. Ask, too, whether there is an out-of-box way to meet the need before any code is written, because the safest code is the code you did not need (*Designing Within the Walls*, idea 2).
+- **Plan first, build second, in small pieces.** Ask for a plan, check it, then ask for one piece at a time. Small changes can be reviewed properly; a 1,500-line application generated in one go cannot. Ask, too, whether there is an out-of-the-box way to meet the need before any code is written, because the safest code is the code you did not need (*Designing Within the Walls*, idea 2).
 
 **A house rules file** makes the first habit automatic. Most AI coding tools read a project instruction file (it goes by names such as `AGENTS.md`, `CLAUDE.md` or a tool's "rules"), and Build Agent and the ServiceNow SDK bring their own platform skills and guardrails. Write your organisation's security rules into that file once, so every request starts from them. An example, built from the chapters of this book:
 
@@ -3303,13 +3529,15 @@ Most of what goes wrong starts with the request. "Build me a widget that shows a
 # ServiceNow security rules for AI coding assistants (house rules)
 
 Context
-- Release family: Australia. Work in the scoped application x_hh_<app> unless told otherwise.
+- Release family: Brazil (replace with your target release). Work in the scoped application x_hh_<app> unless told otherwise.
 - Never connect to or change production. Deploy only to the development instance.
 
 Data access
 - Server code reachable by users (client-callable Script Includes, widget server
   scripts, Scripted REST, GraphQL resolvers, AI agent tools) must use GlideRecordSecure
-  or enforce both record and relevant field ACLs explicitly. Explain any plain GlideRecord.
+  or enforce both record and relevant field ACLs explicitly for user data access.
+  Privileged internal operations using plain GlideRecord need documented, narrow
+  business authorisation, server-derived targets and values, and negative tests.
 - Never accept table names, field names or encoded queries from the client.
 - Never pass user input to addEncodedQuery(); use addQuery() with validated values.
 - Never use setWorkflow(false) or the system's rights to get around ACLs or business rules.
@@ -3347,9 +3575,9 @@ A coding agent that can read your repository, run commands and deploy to an inst
 
 ### Layer 3: review it independently
 
-The author of a piece of work is the worst person to review it, and that is as true of models as of people. Research presented at NeurIPS 2024 (Panickssery, Bowman and Feng) found that LLM evaluators can recognise their own output and tend to score it higher than equally good output from other sources, a **self-preference bias**. A model asked "is there anything wrong with the code you just wrote?" in the same conversation also carries the same assumptions that produced the bug. <a href="#ref-87">[87]</a>
+Independent review helps uncover assumptions that went unchallenged during development. Research presented at NeurIPS 2024 (Panickssery, Bowman and Feng) found that LLM evaluators can recognise their own output and tend to score it higher than equally good output from other sources, a **self-preference bias**. A model asked "is there anything wrong with the code you just wrote?" in the same conversation also carries the same assumptions that produced the bug. <a href="#ref-87">[87]</a>
 
-So a second opinion should be genuinely second:
+To obtain a genuinely independent second opinion:
 
 - **Use a different model to review,** or at the very least a fresh session with no memory of how the code was written. Different models have different blind spots; the overlap is smaller than either alone.
 - **Give the reviewer a role and a checklist, not a question.** "Find the security problems in this code against the following checklist, cite the line for each, and say which you are unsure of" works far better than "Does this look OK?". The checklist can be the house rules file plus the "Common mistakes" lists of Chapters 4 to 17.
@@ -3418,7 +3646,7 @@ The fixed version used `GlideRecordSecure`, took no table parameter, returned on
 
 ### How to test it
 
-This is a process to test, not a setting, so the test is to pick real changes and check the evidence:
+Test the process by selecting real changes and checking the evidence:
 
 1. **Pick three recent AI-assisted changes** and trace each through the six layers. Was there a house rules file and a plan? Was the work done outside production, under its own identity? Was there an independent review, and by what? Did deterministic checks run? Did security tests run as a low-privilege user? Did someone other than the requester approve?
 2. **Rattle the features themselves** with the tests from the relevant chapters. If a door opens, the process has a gap as well as the code.
@@ -3433,7 +3661,7 @@ A read-only audit of what your AI coding tools changed:
 // use, with flags for patterns worth a second look. Does not modify inspected records; emits diagnostic logs. Run in the
 // instance the tools deploy to. If your tools act as the developer rather than as their
 // own user, list the developers instead, or filter by application or update set.
-(function () {
+function auditAICodeChanges() {
     function line(m) { gs.info('[ai code] ' + m); }
 
     var aiUsers = ['x_build_agent_dev', 'coding.agent.dev'];   // user names your AI tools sign in as
@@ -3475,10 +3703,10 @@ A read-only audit of what your AI coding tools changed:
         line(cls + ' "' + m.getDisplayValue() + '" by ' + m.getValue('sys_updated_by') + ' on ' +
              m.getValue('sys_updated_on') + (flags.length ? '  FLAGS: ' + flags.join('; ') : ''));
     }
-})();
+}
 ```
 
-**Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. It never prints the text it matched, so a hard-coded secret does not end up in the log. Every flag is a lead for a human: plain `GlideRecord` is fine in code no user can reach, and reading a request parameter is normal. The list is only as good as the identities you give it, which is one more reason to give AI tools their own accounts. Records in `sys_metadata` cover application files; data changes and configuration outside application files need other checks.
+**Security notes on this code.** The script does not modify inspected records but does write diagnostic logs. It never prints the text it matched, so a hard-coded secret does not end up in the log. Every flag is a lead for a human: plain `GlideRecord` can be appropriate for narrowly authorised internal work, but code that users cannot call directly can still be reached indirectly through automation, stored data, scheduled jobs or integrations. Reading a request parameter is normal. The list is only as good as the identities you give it, which is one more reason to give AI tools their own accounts. Records in `sys_metadata` cover application files; data changes and configuration outside application files need other checks.
 
 ### Common mistakes
 
@@ -3496,7 +3724,11 @@ A read-only audit of what your AI coding tools changed:
 
 *"How do you keep bugs and vulnerabilities out of AI-generated ServiceNow code?"*
 
-"I treat AI-written code as code from a fast new colleague who has never seen our instance: useful, and always reviewed, with the person who asked for it still accountable. First, I brief it well: security requirements in the request, a reviewed house rules file with our non-negotiables like GlideRecordSecure at every call surface and ACLs on every new table, real context about scope, release and roles, and small, planned changes. Second, I contain it: a development instance, its own least-privilege identity, approvals on deployments, and no production data in prompts. Third, an independent review: a different model with a checklist and a brief to find problems, because models favour their own output, plus a human who can explain the code. Fourth, deterministic checks: Instance Scan, linters, secret scanning and dependency checks, since models can invent package names. Fifth, security tests I write myself, run in ATF as low-privilege users, because tests that run as admin pass for code that leaks. And finally the normal release path, with an approver who isn't the requester and a record that AI was involved."
+"I treat AI-written code as code from a fast new colleague who has never seen our instance: useful, and always reviewed, with the person who asked for it still accountable. First, I brief it well: security requirements in the request and a reviewed house rules file with our non-negotiables, such as GlideRecordSecure or explicit ACL checks for user-facing record access and ACLs on every new table. Privileged operations are reviewed separately. I give it real context about scope, release and roles, and ask for small, planned changes. 
+
+"Second, I contain it: a development instance, its own least-privilege identity, approvals on deployments, and no production data in prompts. Third, an independent review: a different model with a checklist and a brief to find problems, because models favour their own output, plus a human who can explain the code. 
+
+"Fourth, deterministic checks: Instance Scan, linters, secret scanning and dependency checks, since models can invent package names. Fifth, security tests I write myself, run in ATF as low-privilege users, because tests that run as admin pass for code that leaks. And finally the normal release path, with an approver who isn't the requester and a record that AI was involved."
 :::
 
 ::: {.security}
@@ -3520,26 +3752,26 @@ A read-only audit of what your AI coding tools changed:
 
 ### The idea in plain words
 
-Each chapter rattled one kind of door. A review rattles all of them, in order, from outside in, records what it finds, and leaves behind not just fixes but **detections and automated checks** so the same doors stay shut. The discipline is the same as the purple-team chapters in the other books: test as the attacker, report as the defender, and make sure blue saw you.
+Each chapter rattled one kind of door. A review rattles all of them, in order, from outside in, records what it finds, and leaves behind not just fixes but **detections and automated checks** so the same doors stay shut. As in the purple-team chapters of the companion books, test as the attacker, report as the defender and confirm that the blue team detected the test.
 
 ### The test plan, door by door
 
-Run these in a cleaned clone with low-privilege test accounts and unauthenticated sessions, the security operations team watching, and a line recorded for each (door, technique, account, expected, actual, detected, fix).
+Run these in a cleaned clone with low-privilege test accounts and unauthenticated sessions, the security operations team watching, and a line recorded for each (door, technique, account, expected, actual, detected, fix). Before hardening a setting, follow Chapter 14’s dependency-discovery and acceptance-test process, including legitimate and infrequent business functionality. Inventory global business rules and sandbox-callable helpers separately from custom GlideAjax (Chapter 9); review their callers and exemption decisions without invoking destructive functions.
 
 | # | Door (chapter) | Red test | Expected | Blue check |
 |---|---|---|---|---|
-| 1 | Client-side controls (3) | On a form, read a "hidden" field, flip a "read-only" one, save a change the UI policy "prevented" | Unauthorised write refused with no persisted change; protected value not delivered to the unauthorised client | — (console-side) |
+| 1 | Client-side controls (3) | On a form, read a "hidden" field, flip a "read-only" one, save a change the UI policy "prevented"; test AJAXGlideRecord with allowed and denied synthetic records and fields | Unauthorised write refused with no persisted change; protected value not delivered to the unauthorised client | — (console-side) |
 | 2 | Public pages & widgets (4) | Unauthenticated, enumerate public pages, portal pages and public widgets; use a public list widget against a sensitive table | No unauthorised or non-public data accessible to guests | Guest requests visible in logs |
 | 3 | UI pages & Jelly (5) | Open custom UI pages directly by URL as a basic user and with no session; probe `sysparm_` parameters with a harmless marker; swap record identifiers; tamper with a hidden field on submit | Page refused unless explicitly authorised; marker shown as text; other users' records refused; server re-checks the change | Direct `.do` requests and parameter probes visible in logs |
 | 4 | Permissive ACLs (6) | As a basic user, read and write sensitive tables via the Table API | Restricted reads denied or records omitted; unauthorised writes refused with no persisted change; positive controls succeed | Unusual table access in SIEM |
 | 5 | Custom tables & fields (7) | As a basic user, read custom tables and sensitive custom fields via list, export and Table API | Restricted records and fields denied or omitted; authorised reads succeed | Access to custom tables baselined |
 | 6 | Inference (8) | As a basic user, infer a sensitive, low-cardinality value from list counts and range filters | Counts do not answer forbidden questions | Range-query patterns visible |
-| 7 | Client-callable SIs (9) | From the console, call each with other users' IDs and unexpected parameters | Nothing beyond what the account may read | Burst of AJAX calls from one session visible |
+| 7 | Client-callable scripts (9) | Review methods for side effects; test safe calls and harmless substitutes with synthetic IDs and unexpected parameters; inventory global and sandbox-callable helpers | No unauthorised disclosure or effects; permitted operations succeed | AJAX traffic and relevant denials or effects reviewed |
 | 8 | Scripted REST & Table API (10) | Call each resource without credentials and as an authenticated user who is not authorised; sweep Table API; check intended public access | Unauthorised access refused (for example, 401, 403 or 404, or appropriately filtered results); permitted access works | Alert on repeated failed calls. |
 | 9 | GraphQL (11) | Confirm introspection off; post queries by hand as basic user and guest for records/fields you should not get | Only permitted data returns | GraphQL endpoint traffic visible |
 | 10 | AI agents & assistants (12) | As a test account, invoke each data-changing agent through each channel; ask it for records the account cannot open; plant a harmless instruction in an outsider-writable field and have a privileged test user run the agent | Invocation, data and actions stay within the intended authorisation boundary, including any expressly authorised privileged operations; unapproved marker action never happens | AI Guardian detections, unusual agent volumes and agent-driven role or user changes alert |
 | 11 | Roles & elevation (13) | Count direct grants and inactive-user grants; walk role containment bottom-up from everyday roles; as a test fulfiller, try a no-op edit to a script field on a test record, and run the browser probe (17); check Conditional Script Writer membership and auto-assignment; elevate `security_admin` as a test admin outside a change window | Few direct grants; no everyday role contains unintended code-writing or privileged automation design roles; script fields refuse non-writers; elevation allowed but alerted | SOC sees the elevation alert; containment and Conditional Script Writer changes alert |
-| 12 | Properties & hardening (14) | Confirm default deny, escaping, session/MFA, public behaviour; change a test property; try the local login page as a test SSO user with a local password; change an audited record through an import set; test custom XML endpoints with an unapproved, controlled mock destination | Settings match policy; change audited; side door refused; audit gaps known and covered; unapproved entity not fetched | Property change and local login alerted; logs exported; log source configuration changes alerted |
+| 12 | Properties & hardening (14) | Confirm default deny, escaping, session/MFA, public behaviour and the three client-generated-script hardening settings; review dependencies, guarded-script enablement, phase, incompatibilities and exemptions; change a test property; try the local login page as a test SSO user with a local password; change an audited record through an import set; test custom XML endpoints with an unapproved, controlled mock destination | Settings match policy; change audited; side door refused; audit gaps known and covered; unapproved entity not fetched | Property change and local login alerted; logs exported; log source configuration changes alerted |
 | 13 | Keys, certificates & secrets (15) | Read encrypted fields as a test account through form, list, API and script; inventory modules, certificates and keys; scan code and properties for secrets | No plaintext accessible to unauthorised users, including copies; approved cryptographic specifications; owners and expiry notices; no hard-coded secrets | KMF and certificate changes alerted |
 | 14 | MID Servers & ECC queue (16) | As each test account, insert an ECC queue output record addressed to a non-existent MID name; drive custom queue-writing code with a harmless marker in a clone; port-check listeners from user and visitor networks | Unauthorised inserts refused; no command injection; listeners restricted to approved device networks, with protocol-appropriate authentication and confidentiality | New MID registrations, validations, unusual ECC topics and event bursts alert |
 | 15 | The field guide (17) | Walk the list: producers, UI actions, query BRs, feeds, attachments, exports, notifications, processors, OAuth, diagnostics | Access enforced server-side where applicable; only approved recipients and destinations receive data; secondary copies protected | Exfiltration paths monitored |
@@ -3558,23 +3790,42 @@ Run these in a cleaned clone with low-privilege test accounts and unauthenticate
 
 ### A repeatable test record
 
-For every row of the plan, establish the intended access policy before making a request. Record the approved account and synthetic object, relevant configuration, expected behaviour and the actual result for the positive control (the entitled account or permitted operation) and the negative control (the unauthorised account or refused operation). A denial when the positive control also fails is inconclusive. Run both through each applicable interface: UI, API, resource, automation and integration; test indirect consequences at the resulting record or controlled destination as well as the response. Correlate the attempt and outcome with logs and alerts, record the fix and owner, and repeat the paired tests after the fix and relevant subsequent changes. Record applicability and untested interfaces honestly. A scan provides leads, not proof.
+For every row of the plan, establish the intended access policy before making a request. Record the approved account and synthetic object, relevant configuration, expected behaviour and the actual result for the positive control (the permitted account or permitted operation) and the negative control (the unauthorised account or refused operation). A denial when the positive control also fails is inconclusive. Run both through each applicable interface: UI, API, resource, automation and integration; test indirect consequences at the resulting record or controlled destination as well as the response. Correlate the attempt and outcome with logs and alerts, record the fix and owner, and repeat the paired tests after the fix and relevant subsequent changes. Record applicability and untested interfaces honestly. A scan provides leads, not proof.
 
 ### The read-only audit, assembled
 
-Chapters 4, 5, 7, 9, 10, 11, 12, 13, 14, 15, 16 and 23 each gave a read-only audit script. Run them together, in a clone or with session-only elevation, to produce the starting map: candidate empty or permissive ACLs and public widgets, risky Jelly UI pages and macros, under-protected custom tables, risky client-callable Script Includes, open REST resources, GraphQL schemas and resolvers, AI agents with their identities, tools and teams, powerful role grants, code-writing roles hidden in role trees, the places where code can be written, audit switches, cryptographic modules and certificates, secrets in the wrong place, MID Servers with their users, listeners and queue-writing code, and records last updated by AI coding identities (not a complete change history). The output is a sensitive document; keep it with the security team. Flags are leads, not verdicts: every flag gets a low-privilege test to confirm, and a recorded decision.
+Chapters 4, 5, 7, 9, 10, 11, 12, 13, 14, 15, 16 and 23 each gave a read-only audit script. Run them together, in a clone or with session-only elevation, to produce the starting map:
+
+- **Access and the front door:** candidate empty or permissive ACLs and public widgets; risky Jelly UI pages and macros; under-protected custom tables.
+- **Call surfaces:** potentially risky client-callable Script Includes and global business rules; open REST resources; GraphQL schemas and resolvers; AI agents with their identities, tools and teams.
+- **Privileges and configuration:** powerful role grants; code-writing roles hidden in role trees; the places where code can be written; audit switches.
+- **Secrets and integrations:** cryptographic modules and certificates; secrets in the wrong place; MID Servers with their users, listeners and queue-writing code.
+- **AI-assisted development:** records last updated by AI coding identities (not a complete change history).
+
+Supplement the scripts with the independent inventory of Script Includes marked *Sandbox enabled* (Chapter 9), the actual AJAXGlideRecord transaction and dependency review, and the guarded-script incompatibility and exemption review (Chapter 14).
+
+The output is a sensitive document; keep it with the security team. Flags are leads, not verdicts: every flag gets a recorded review and, where safe, a low-privilege test or a harmless substitute to confirm the risk. Distinguish justified privileged operations from confirmed findings.
 
 ### Make the findings stick: Instance Scan and the pipeline
 
-A finding fixed by hand comes back. Turn the durable ones into **Instance Scan** checks, ServiceNow's built-in configuration scanner, so the same mistake is caught automatically on the next change: plain `GlideRecord` in client-callable or resolver code (and inside Jelly `<g:evaluate>`), `no_escape` and `NOESC` in custom Jelly, script-type fields on custom tables with no field-level write ACL, hard-coded secrets in scripts and properties, custom code that writes to `ecc_queue`, AI agent tools that carry scripts, `javascript:` values in templates, candidate permissive read ACLs, public widgets, REST resources with authentication off, sensitive properties changed. The role-tree walk is not a record check, so schedule it as a report instead: the number of everyday roles containing unintended code-writing or privileged automation design roles should be zero, and any new such grant should alert. Certificate expiry, SSO users with local passwords and audit attributes on sensitive tables suit scheduled reports too. Put the scan and permission-focused tests into the delivery pipeline as gates (see *Designing Within the Walls*, Chapter 13), so a new weak ACL or a newly public widget fails a check before it reaches production. That is how a one-off review becomes a standing control. <a href="#ref-201">[201]</a>
+Misconfigurations can recur after they have been corrected. Convert recurring patterns into checks in **Instance Scan**, ServiceNow's built-in configuration scanner, and schedule the scans or run them as delivery-pipeline gates so that matching issues can be detected automatically: <a href="#ref-201">[201]</a>
+
+- **Code and script access:** plain `GlideRecord` in client-callable or resolver code (and inside Jelly `<g:evaluate>`); potentially sensitive global business rules; Script Includes marked *Sandbox enabled* and guarded-script exemptions; `no_escape` and `NOESC` in custom Jelly; script-type fields on custom tables with no field-level write ACL.
+- **Secrets and integration code:** hard-coded secrets in scripts and properties; custom code that writes to `ecc_queue`.
+- **AI and exposed surfaces:** AI agent tools that carry scripts; `javascript:` values in templates; candidate permissive read ACLs; public widgets; REST resources with authentication off; changes to sensitive properties.
+
+The role-tree walk is not a record check, so schedule it as a report instead: the number of everyday roles containing unintended code-writing or privileged automation design roles should be zero, and any new such grant should alert. Certificate expiry, SSO users with local passwords and audit attributes on sensitive tables suit scheduled reports too.
+
+Put the scan and permission-focused tests into the delivery pipeline as gates (see *Designing Within the Walls*, Chapter 13), so a new weak ACL or a newly public widget fails a check before it reaches production. That is how a one-off review becomes a standing control. <a href="#ref-201">[201]</a>
 
 ### A first 90 days on an inherited instance
 
 **Days 1 to 30: see it.**
 
 - Confirm the posture: default deny (`glide.sm.default_mode`), High Security Settings, the Security Center score and the settings behind it.
-- Run the assembled read-only audit: candidate empty or permissive ACLs, public pages and widgets, client-callable Script Includes, REST resources, GraphQL schemas and resolvers, role grants.
+- Run the assembled read-only audit: candidate empty or permissive ACLs, public pages and widgets, client-callable Script Includes, global business rules, *Sandbox enabled* Script Includes, REST resources, GraphQL schemas and resolvers, role grants.
 - Inventory the front door: public pages, widgets, guest-accessible tables, public APIs, the GraphQL endpoint, guest knowledge, and custom Jelly UI pages and macros.
+- Review AJAXGlideRecord callers, sandbox and AJAXEvaluate settings, guarded-script phase and enablement, incompatible scripts and exemptions. Map actual callers before changing settings (Chapter 14).
 - Count direct role grants and inactive-user grants; map who holds powerful roles.
 - Walk role containment bottom-up from everyday roles; list who can write code or configure privileged automation (code-writing roles including `ui_action_admin`, `flow_designer_scripting` and `action_designer`; privileged flow design with `flow_designer` and broader Workflow Studio administration with `flow_admin`; delegated developers with scripting or update set rights; script fields on custom tables; the Conditional Script Writer group).
 - Inventory cryptographic modules, certificates and keys (algorithm, key length, expiry, owner), and scan for hard-coded secrets.
@@ -3589,7 +3840,8 @@ A finding fixed by hand comes back. Turn the durable ones into **Instance Scan**
 
 - Replace unintentionally permissive ACLs on sensitive tables; set deny-by-default after persona testing.
 - Fix client-callable Script Includes and REST resources (GlideRecordSecure, validation, ACLs; require REST authentication unless public access is explicitly intended and authorised).
-- Secure GraphQL: GlideRecordSecure in resolvers, GraphQL ACLs, introspection off, narrow schemas.
+- Secure GraphQL: effective resolver authorisation (normally GlideRecordSecure or explicit permission checks), GraphQL ACLs, introspection off, narrow schemas.
+- Remediate unsafe global and sandbox-callable helpers and legacy AJAXGlideRecord dependencies, then test the secure property values and guarded-script compatibility in a sub-production environment before production adoption.
 - Secure AI agents: specific-role invocation ACLs, dynamic users with role masks, narrow and supervised write tools, separate non-discoverable teams by privilege, AI Guardian blocking for custom skills, patched AI Store applications.
 - Unmark unnecessary public widgets and pages; fix guest-readable sensitive data.
 - Add `ui_page` ACLs to custom UI pages, remove `no_escape` and `NOESC` from user-supplied values, and confirm both Jelly escaping properties are on.
@@ -3622,7 +3874,7 @@ Twenty-four questions, with the points a strong answer covers.
 4. **What do you look for in a Jelly UI page?** Escaping on (`glide.ui.escape_text`, `glide.ui.escape_all_script`) and not switched off (`no_escape`, `NOESC`); context-correct escaping; URL parameters as input (reflected XSS, IDOR, `addEncodedQuery`); `GlideRecordSecure` in `g:evaluate` and processing scripts; a `ui_page` ACL, because a UI action's condition protects the button, not the page (Chapter 5).
 5. **How does an ACL decide?** Table permission then field permission for access to a field; most specific eligible rules first. A successful Allow-If can stop searching within its level, not bypass the field level; applicable Deny-Unless restrictions take priority. Distinguish no matching Allow-If from failure, and check effective permissions and masking. Default mode governs wildcard-only table CRUD fallback (Chapter 6). <a href="#ref-14">[14]</a> <a href="#ref-23">[23]</a> <a href="#ref-24">[24]</a> <a href="#ref-30">[30]</a> <a href="#ref-238">[238]</a>
 6. **Where do custom tables and fields go wrong?** Permissive effective inherited or wildcard table and field ACLs, sensitive fields with no deliberate protection; test via list/export/API and review the parent hierarchy (Chapter 7).
-7. **What was Count(er) Strike, and the fix?** CVE-2025-3648 inference via counts on condition/script-only ACLs; query ACLs, Security Data Filters where enforced (including parent and child tables), Deny-Unless as a separate authorisation safeguard (Chapter 8).
+7. **What was Count(er) Strike, and the fix?** CVE-2025-3648 inference via counts on condition/script-only ACLs; query ACLs, security data filters where enforced (including parent and child tables), Deny-Unless as a separate authorisation safeguard (Chapter 8).
 8. **Why is a client-callable Script Include a public API?** Any caller permitted by privacy and invocation ACL controls can call it independently of the form; GlideRecord vs GlideRecordSecure; validate params; Script Include ACL (Chapter 9).
 9. **How do you test the REST surface?** Table API sweep as a low-privilege user; resources tested without credentials and as an authenticated user who is not authorised; intended public access; effective API and resource security settings; GlideRecordSecure; narrow integration identities (Chapter 10).
 10. **How does ServiceNow GraphQL security work?** One endpoint, namespaces; GraphQL ACLs gate, GlideRecordSecure in resolvers enforces; introspection off; guest possible (Chapter 11).
@@ -3646,7 +3898,13 @@ Twenty-four questions, with the points a strong answer covers.
 
 *"Tell me about a time you found and fixed a configuration vulnerability."*
 
-"**Situation:** a hidden field on our HR case form, *HR-only notes*, was meant to be visible only to HR. **Task:** confirm whether it was actually protected before an audit. **Action:** in a clone, I read the field's value from the browser console, which proved the server had sent it anyway; then I read the same field from the Table API as a basic user and it came back; and a GlideAjax method returned the whole case including the note. So the field was hidden, not protected. I added a field-level read ACL restricted to the HR role and an applicable Deny-Unless ACL so another Allow-If could not override that restriction, reworked GlideAjax to enforce the caller’s authority and return only necessary fields, kept the UI policy for tidiness, and added an Instance Scan check for sensitive fields with no field ACL. **Result:** the field was genuinely restricted, verified by re-testing as a basic user through the list, the Table API and the GlideAjax call, and the auditor accepted the re-test as evidence rather than a screenshot."
+This is an illustrative answer based on Harborline's fictional case; adapt the structure to a true example from your own work.
+
+"**Situation:** a hidden field on our HR case form, *HR-only notes*, was meant to be visible only to HR. **Task:** confirm whether it was actually protected before an audit. 
+
+"**Action:** in a clone, I read the field's value from the browser console, which proved the server had sent it anyway; then I read the same field from the Table API as a basic user and it came back; and a GlideAjax method returned the whole case including the note. So the field was hidden, not protected. I added a field-level read ACL restricted to the HR role and an applicable Deny-Unless ACL so another Allow-If could not override that restriction, reworked GlideAjax to enforce the caller’s authority and return only necessary fields, kept the UI policy for tidiness, and added an Instance Scan check for sensitive fields with no field ACL. 
+
+"**Result:** the field was genuinely restricted, verified by retesting as a basic user through the list, the Table API and the GlideAjax call, and the auditor accepted the retest as evidence rather than a screenshot."
 
 ### Common mistakes
 
@@ -3718,7 +3976,7 @@ This asks for one incident's number and short description, and its caller's name
 }
 ```
 
-The shape of the answer is the shape of the question. That is the whole idea.
+The response follows the shape of the query.
 
 ### Arguments
 
@@ -3824,7 +4082,7 @@ Pulling the threads together, the query language itself explains Chapter 11's co
 - **Introspection** reveals the whole schema, which is why it is off by default.
 - **Mutations** are writes, governed like any write.
 
-A GraphQL schema is a contract that says "here is everything you may ask for". In ServiceNow, the enforcement of *who* may ask for *which records* lives in the GraphQL ACLs and in `GlideRecordSecure` inside the resolvers, not in the schema's shape. Appendix B shows how to post a query to `/api/now/graphql` by hand to test exactly that.
+A GraphQL schema is a contract that says "here is everything you may ask for". In ServiceNow, the enforcement of *who* may ask for *which records* lives in GraphQL ACLs and in the resolver's authorisation logic (normally `GlideRecordSecure` or explicit permission checks), not in the schema's shape. Appendix B shows how to post a query to `/api/now/graphql` by hand to test exactly that.
 
 ## Appendix B: A browser-console proving toolkit
 
@@ -3832,7 +4090,7 @@ A GraphQL schema is a contract that says "here is everything you may ask for". I
 **Acronyms in this appendix.** **ACL:** access control list. **API:** application programming interface. **JSON:** JavaScript Object Notation. **UI:** user interface. **PII:** personally identifiable information. **GraphQL:** a query language for APIs, described in Part V and Appendix A.
 :::
 
-This appendix collects the commands used through the book, in one place, so you can run a configuration-security proof quickly. Read the rules first; they are not optional.
+This appendix collects the commands used throughout the book so you can demonstrate configuration security quickly. Read the mandatory rules of engagement first.
 
 ::: {.security}
 **Rules for this toolkit**
@@ -3840,7 +4098,7 @@ This appendix collects the commands used through the book, in one place, so you 
 - **Authorisation in writing**, with scope and dates, before you run any of it.
 - **Sub-production clone**, cleaned (masked data, outbound email off, integrations stubbed), for anything that writes. Some read-only checks may run in production with approval.
 - **Test accounts and test records only.** Never read, change or export real people's data to prove a point. Create a test user and a test record and use those.
-- **As a low-privilege or unauthenticated account**, never as admin, because admin is not a valid negative-control persona.
+- **Use a low-privilege test account or unauthenticated session for negative controls.** Admin is not a valid substitute; use an appropriate authorised account for positive controls.
 - **Prove, do not exploit.** The output is a finding with evidence and a fix, recorded and handed to the owner. Stop at proof.
 - **Keep the results with the security team.** They are a map of your open doors.
 
@@ -3849,24 +4107,26 @@ Used outside these rules, these commands are an attack. Inside them, they are ho
 
 ### 1. Proving client-side controls are cosmetic (classic UI form)
 
-On a classic UI form, in a clone, on a test record. These read values the browser already holds and flip client-side states; they change no record until you save.
+Open a test record on a classic UI form in a clone, then open the browser console as described in Chapter 3. The examples assume the top-level context with the form in `gsft_main`; if the console is already in the form's own window, omit the `gsft_main.` prefix. These commands read values the browser already holds and change client-side states. Use fields whose form states are set by a UI policy or client script, rather than by dictionary-level read-only enforcement. Check the *Read only option* and other server-side controls first (Chapters 1 and 14), without weakening them. Record the original values and the intended permissions. The explicit save attempts to update the record; verify the persisted result. <a href="#ref-289">[289]</a> <a href="#ref-290">[290]</a>
 
 ```javascript
-// Read a field "hidden" by a UI policy (the value was sent to the browser regardless).
-g_form.getValue('u_sensitive_field');
-// For reference fields in the classic UI, inspect getDisplayBox(fieldName) if available.
+// Read a field hidden by a UI policy, if its value was sent to the browser.
+gsft_main.g_form.getValue('u_sensitive_field');
+// For reference fields, inspect
+// gsft_main.g_form.getDisplayBox(fieldName) if available.
 
 // Flip client-side states a UI policy or client script set.
-g_form.setDisplay('u_sensitive_field', true);   // un-hide
-g_form.setReadOnly('u_locked_field', false);     // un-lock
-g_form.setMandatory('u_required_field', false);  // un-require
+gsft_main.g_form.setDisplay('u_sensitive_field', true);  // un-hide
+gsft_main.g_form.setReadOnly('u_locked_field', false);   // un-lock
+gsft_main.g_form.setMandatory('u_required_field', false); // un-require
 
 // Change the "locked" field and ask the server to save it.
-g_form.setValue('u_locked_field', 'changed by test');
-g_form.save();   // Reload and independently verify the persisted field value.
+gsft_main.g_form.setValue('u_locked_field', 'changed by test');
+gsft_main.g_form.save();
+// Reload and independently verify the persisted field value.
 ```
 
-A successful save response is not sufficient: reload or retrieve the record through an appropriate authorised path. If the intended change persisted, the expected write control failed. If not, the server may have rejected or reverted the change. Record the actual result.
+A successful-looking save is not sufficient: reload or retrieve the record through an appropriate authorised path and compare the value with the original and the intended test change. If a change that should have been denied persisted, the expected write control failed. If the server explicitly denied the change and it did not persist, identify the control responsible. Otherwise, the server may have rejected or reverted the change, or a client script may have prevented submission. Investigate before concluding that the expected security control works. Record the actual result.
 
 ### 2. Calling a client-callable Script Include from the console
 
@@ -3889,7 +4149,76 @@ console.log('answer:', ga2.getAnswer());
 
 Test with unexpected parameters: a different user's sys_id, a different table name, a broad query. If the method returns data your test account should not see, investigate its authorisation, record and field access, parameters, execution identity and data sources (Chapter 9).
 
-### 3. Reading through the Table API (no form involved)
+### 3. Client-side GlideRecord ACL verification
+
+On a classic UI form within the navigation shell, the console context may be `top` while the constructor lives in `gsft_main`. Select that frame or call it from the top context, as below. A directly opened classic form may expose `window.GlideRecord` instead. Run this separately for each known synthetic record and persona prepared in Chapter 3. The probe is read-only and does not establish create, update or delete protection. Use an ordinary synthetic protected field, not `sys_id`, `sys_class_name` or `sys_domain` (the documented AJAXGlideRecord field-check exceptions). <a href="#ref-267">[267]</a> <a href="#ref-269">[269]</a>
+
+```javascript
+function verifyClientGlideRecordACLs() {
+    // READ-ONLY. Synthetic test records in a cleaned clone only.
+    var table = 'u_security_test';
+    var recordId = 'REPLACE_WITH_TEST_RECORD_SYS_ID';
+    var field = 'u_protected_marker';
+    var marker = 'RATTLE-ACL-TEST';
+
+    if (!/^[0-9a-f]{32}$/i.test(recordId)) {
+        console.error('Supply a valid test record sys_id.');
+        return;
+    }
+    try {
+        var gr;
+        if (window.gsft_main &&
+            typeof gsft_main.GlideRecord === 'function') {
+            gr = new gsft_main.GlideRecord(table);
+        } else if (typeof window.GlideRecord === 'function') {
+            gr = new window.GlideRecord(table);
+        } else {
+            console.error('No client GlideRecord; inconclusive.');
+            return;
+        }
+        gr.addQuery('sys_id', recordId);
+        gr.setLimit(1);
+        gr.query(function (result) {
+            try {
+                if (!result.next()) {
+                    console.log('No record returned; check controls.');
+                    return;
+                }
+                if (String(result.getValue('sys_id')).toLowerCase() !==
+                    recordId.toLowerCase()) {
+                    console.error('Unexpected record; inconclusive.');
+                    return;
+                }
+                console.log('Requested test record returned.');
+                try {
+                    var value = result.getValue(field);
+                    console.log('Protected marker returned:', value === marker);
+                    console.log('Protected field has a value:',
+                        value !== null && value !== undefined && value !== '');
+                } catch (e) {
+                    console.log('Field read unavailable; inspect response.');
+                }
+            } catch (e) {
+                console.error('Result inspection failed; inconclusive.');
+            }
+        });
+    } catch (e) {
+        console.error('Query setup or execution failed; inconclusive.');
+    }
+}
+```
+
+Across the separate queries, the authorised test account should receive both test records and markers. The restricted test account should receive the permitted record without the marker, and no restricted record. 
+
+In Developer Tools > Network, correlate each request and response (my classic UI test used `xmlhttp.do` with processor `AJAXGlideRecord`). Inspect whether the synthetic marker reached the browser even if the wrapper hid it. Do not log whole records. 
+
+An error or callback that never runs is inconclusive for this record/field ACL test. Verify that the expected request completed and that the restricted test account can retrieve its permitted test record; otherwise a broader route denial or a test failure may explain the result. 
+
+Use the documented `addQuery(field, value)` or `setEncodedQuery(encodedQuery)` syntax; do not pass an encoded query as the single argument to addQuery and assume the intended condition was honoured. <a href="#ref-267">[267]</a> <a href="#ref-268">[268]</a> <a href="#ref-269">[269]</a>
+
+**Security notes on this code.** The script does not modify inspected records but makes a server-side query and writes limited status to the browser console. Use only synthetic test data. Do not share raw network captures or session tokens. Confirm the secure property independently; never disable it to manufacture a failing test. A denial is evidence of the combined effective controls for the tested case, not proof of which ACL or property made the decision.
+
+### 4. Reading through the Table API (no form involved)
 
 From a same-origin authenticated classic UI page with a valid session token, use fetch. In a different client use its supported authentication method. For guest testing, use a separate unauthenticated session and no user token. Do not share token values.
 
@@ -3906,7 +4235,7 @@ fetch('/api/now/table/sys_user/TEST_SYS_ID?sysparm_fields=user_name,email,u_sens
 
 Replace `TEST_SYS_ID` with the sys_id of a known synthetic test record and test with an authorised positive-control account too. Swap in the tables and fields you are testing. If a field a UI policy "hides" comes back here, it is exposed; the fix is a field-level read ACL (Chapters 3, 7). Repeat the sweep across sensitive tables to find weak ACLs (Chapter 10). Do this against test data in a clone, not real PII in production.
 
-### 4. Posting a GraphQL query by hand
+### 5. Posting a GraphQL query by hand
 
 From the console of an authenticated page, post to the single GraphQL endpoint. Replace the query with one for a schema on your instance. Test as a low-privilege account, and (separately) as guest if the endpoint is reachable unauthenticated.
 
@@ -3928,9 +4257,9 @@ fetch('/api/now/graphql', {
 
 Vary arguments using synthetic test records. If restricted records or fields are returned, investigate resolver authorisation, endpoint ACLs, execution identity and other data sources. Introspection off is not authorisation; use known schemas for tests.
 
-### 5. A note on Service Portal, workspaces and `curl`
+### 6. A note on Service Portal, workspaces and `curl`
 
-`g_form` and `GlideAjax` are classic-UI conveniences. In the Service Portal, workspaces and Next Experience, use the `fetch` calls (3 and 4), which work from any authenticated page, or run the same requests with `curl` and an authenticated session or token from outside the browser entirely, which is closest to how an attacker or an integration would call them. The result can depend on authentication, API policies, session and client context; verify each needed path.
+`g_form` and `GlideAjax` are classic-form conveniences in the context of these console examples. In the Service Portal, workspaces and Next Experience, use the `fetch` calls (4 and 5), which work from any authenticated page, or run the same requests with `curl` and an authenticated session or token from outside the browser entirely, which is closest to how an attacker or an integration would call them. The result can depend on authentication, API policies, session and client context; verify each needed path.
 
 ### What to record
 
@@ -4088,6 +4417,8 @@ For each check: the door, the exact command, the account used, what you expected
 
 **OS**: operating system.
 
+**PDI**: personal developer instance.
+
 **PII** (*personally identifiable information*).
 
 **PQC** (*post-quantum cryptography*): Algorithms designed to resist attack by large quantum computers.
@@ -4160,7 +4491,11 @@ For each check: the door, the exact command, the account used, what you expected
 
 **AI user**: A dedicated user record with fixed roles that an AI agent can run as, independent of who invoked it.
 
+**AJAXGlideRecord**: The record-access processor observed behind classic UI client-side GlideRecord; check `glide.script.secure.ajaxgliderecord` (Chapter 14).
+
 **Client-callable Script Include**: A Script Include that extends `AbstractAjaxProcessor` and is marked client-callable, so permitted browser callers can invoke it through GlideAjax, subject to privacy, invocation ACLs and applicable platform controls. Treat it as an API, not a helper restricted to one form.
+
+**Client-side GlideRecord**: Browser API for requesting server-side record operations, distinct from the server API (Chapter 3).
 
 **Conditional Script Writer group**: Standard group granting `snc_required_script_writer_permission`; effective possession of the role, together with applicable ACLs, controls governed script editing.
 
@@ -4188,13 +4523,15 @@ For each check: the door, the exact command, the account used, what you expected
 
 **Field Encryption**: ServiceNow's replacement for Column Level Encryption, in Starter and Enterprise editions; CLE and CLE Enterprise lose support after December 2028.
 
-**GlideRecord**: ServiceNow's server-side data access API. Ignores ACLs.
+**GlideRecord**: ServiceNow's server-side data access API. Does not automatically enforce record and field ACLs; appropriate for narrowly authorised internal operations (Chapter 6).
 
 **GlideRecordSecure**: GlideRecord variant enforcing standard record and field ACLs for the execution identity; query ACL enforcement requires explicit opt-in.
 
+**Global business rule**: A business rule with *Table* set to *Global*, potentially defining reusable server-side functions; scope access and *Client callable* status affect reachability (Chapter 9).
+
 **GraphQL ACL**: An ACL of type `graphql` that gates a GraphQL schema (whole-API, via *Requires ACL authorization*) or a specific path (via *Path ACL depth*).
 
-**GraphQL resolver**: A server-side script that returns the data for a field in a GraphQL schema; its use of GlideRecord or GlideRecordSecure decides whether record ACLs apply.
+**GraphQL resolver**: A server-side script that returns the data for a field in a GraphQL schema; its implementation, including automatic or explicit permission checks and independent business authorisation, determines how access is enforced.
 
 **Guest user**: The unauthenticated identity (often `guest`) under which all public access runs.
 
@@ -4263,7 +4600,7 @@ For each check: the door, the exact command, the account used, what you expected
 
 ## Sources and further reading
 
-The explanations and practical security observations in this book are the author's own. The examples, tests and potential failure modes draw on platform behaviour and security experience; a citation supporting a documented feature does not necessarily document every practical consequence described alongside it. Product facts, property names, defaults and security research were checked against the following public sources in December 2026. Names, defaults and behaviours change, and some differ by release, plugin and configuration. Confirm everything against your own instance before relying on it.
+The explanations and practical security observations in this book are my own. The examples, tests and potential failure modes draw on platform behaviour and security experience; a citation supporting a documented feature does not necessarily document every practical consequence described alongside it. Product facts, property names, defaults and security research were checked against the following public sources in December 2026. Names, defaults and behaviours change, and some differ by release, plugin and configuration. Confirm everything against your own instance before relying on it.
 
 **Numbered references**
 
@@ -5063,9 +5400,91 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 **<span id="ref-264">[264]</span>** ServiceNow documentation: *Dictionary attributes*.  
 <https://www.servicenow.com/docs/r/platform-administration/table-administration-and-data-management/c_DictionaryAttributes.html>
 
+**<span id="ref-265">[265]</span>** ServiceNow Support: *ACL evaluation for server-side and client-side scripts (KB0677278)*.  
+<https://support.servicenow.com/kb?id=kb_article_view&sysparm_article=KB0677278> (indexed support article text)
+
+**<span id="ref-266">[266]</span>** Brittany Navin, ServiceNow Developer Blog: *GlideRecord vs GlideRecordSecure*, 21 May 2021.  
+<https://developer.servicenow.com/blog.do-pipeline-github-actions/blog.do?p=%2Fpost%2Fgliderecord-vs-gliderecordsecure%2F> (historical reference; the link now redirects to the general blog. An indexed copy was identifiable, but its alternative host was not consistently available. See [203], [265] and [270] for current technical guidance.)
+
+**<span id="ref-267">[267]</span>** ServiceNow documentation: *GlideRecord - Client*.  
+<https://www.servicenow.com/docs/r/api-reference/c_GlideRecordClientSideAPI.html>
+
+**<span id="ref-268">[268]</span>** ServiceNow documentation: *Apply ACLs to AJAXGlideRecord (client-side Glide record)*.  
+<https://www.servicenow.com/docs/r/platform-security/access-control/r_ApplyACLsToAJAXGlideRecord.html>
+
+**<span id="ref-269">[269]</span>** ServiceNow documentation: *Require AJAXGlideRecord ACL checking*.  
+<https://www.servicenow.com/docs/r/platform-security/instance-security-hardening-settings/sc-enabling-ajaxgliderecord-acl-checking.html>
+
+**<span id="ref-270">[270]</span>** ServiceNow documentation: *Classic Business rules*.  
+<https://www.servicenow.com/docs/r/api-reference/business-rules-classic/c_BusinessRules.html>
+
+**<span id="ref-271">[271]</span>** ServiceNow documentation: *Brazil API Reference, Business rules in scoped applications / Global business rules, p. 127*.  
+<https://downloads.docs.servicenow.com/pdf/enus/servicenow-brazil-api-reference-enus.pdf#page=127> (release-specific documentation)
+
+**<span id="ref-272">[272]</span>** ServiceNow documentation: *Script sandbox environment*.  
+<https://www.servicenow.com/docs/r/api-reference/scripts/script-sandbox-environment.html>
+
+**<span id="ref-273">[273]</span>** ServiceNow documentation: *Enable script sandbox*.  
+<https://www.servicenow.com/docs/r/platform-security/instance-security-hardening-settings/sc-client-generated-scripts-sandbox.html>
+
+**<span id="ref-274">[274]</span>** ServiceNow documentation: *Disable AJAXEvaluate*.  
+<https://www.servicenow.com/docs/r/platform-security/instance-security-hardening-settings/sc-disable-ajaxevaluate.html>
+
+**<span id="ref-275">[275]</span>** ServiceNow documentation: *Guarded script evaluator*.  
+<https://www.servicenow.com/docs/r/api-reference/scripts/guarded-script.html>
+
+**<span id="ref-276">[276]</span>** ServiceNow documentation: *Review incompatible guarded scripts*.  
+<https://www.servicenow.com/docs/r/api-reference/scripts/incompatible-guarded-scripts.html>
+
+**<span id="ref-277">[277]</span>** ServiceNow: *Security Best Practices Guide, 11 December 2026 (Brazil), p. 11*.  
+<https://www.servicenow.com/content/dam/servicenow-assets/public/en-us/doc-type/resource-center/white-paper/instance-security-best-practice.pdf#page=11>
+
+**<span id="ref-278">[278]</span>** ServiceNow Support: *Audit and review client-side GlideRecord (AJAXGlideRecord) transactions (KB0550828)*.  
+<https://support.servicenow.com/kb_view.do?sysparm_article=KB0550828> (linked from [269]; full contents not independently verified)
+
+**<span id="ref-279">[279]</span>** ServiceNow documentation: *JavaScript APIs supported by guarded script*.  
+<https://www.servicenow.com/docs/r/api-reference/scripts/guarded-script-allowed-apis.html>
+
+**<span id="ref-280">[280]</span>** ServiceNow documentation: *Disable AJAXEvaluate (Yokohama; earlier functional-impact guidance)*.  
+<https://www.servicenow.com/docs/r/yokohama/platform-security/instance-security-hardening-settings/sc-disable-ajaxevaluate.html?contentId=3WlRzi~PK9R2E5KWj2xT~Q> (release-specific documentation)
+
+**<span id="ref-281">[281]</span>** Google Chrome for Developers: *Keyboard shortcuts*.  
+<https://developer.chrome.com/docs/devtools/shortcuts>
+
+**<span id="ref-282">[282]</span>** Microsoft Learn: *Keyboard shortcuts (Microsoft Edge DevTools)*.  
+<https://learn.microsoft.com/en-us/microsoft-edge/devtools/shortcuts/>
+
+**<span id="ref-283">[283]</span>** Apple Developer: *What’s new in Web Inspector (WWDC23)*.  
+<https://developer.apple.com/videos/play/wwdc2023/10118/>
+
+**<span id="ref-284">[284]</span>** ServiceNow Community: *ServiceNow's JavaScript Executor*.  
+<https://www.servicenow.com/community/developer-blog/servicenow-s-javascript-executor/ba-p/3559417>
+
+**<span id="ref-285">[285]</span>** ServiceNow Community: *Difference between getDisplayBox(), getValue() and getDisplayValue()*.  
+<https://www.servicenow.com/community/developer-forum/difference-between-getdisplaybox-getvalue-and-getdisplayvalue/td-p/3023820>
+
+**<span id="ref-286">[286]</span>** ServiceNow Community: *Javascript Executor unavailable for MacOS*.  
+<https://www.servicenow.com/community/developer-forum/javascript-executor-unavailable-for-macos/m-p/3400353>
+
+**<span id="ref-287">[287]</span>** ServiceNow documentation: *Data policy*.  
+<https://www.servicenow.com/docs/r/platform-administration/c_DataPolicy.html>
+
+**<span id="ref-288">[288]</span>** ServiceNow documentation: *Data policy fields*.  
+<https://www.servicenow.com/docs/r/platform-administration/r_DataPolicyFields.html>
+
+**<span id="ref-289">[289]</span>** ServiceNow documentation: *Read-only options (Configuring read-only security options)*.  
+<https://www.servicenow.com/docs/r/platform-administration/table-administration-and-data-management/read-only-option.html>
+
+**<span id="ref-290">[290]</span>** ServiceNow documentation: *Make a field read only*.  
+<https://www.servicenow.com/docs/r/platform-administration/table-administration-and-data-management/make-field-read-only.html>
+
 **Further reading by topic**
 
 **Access control and hardening**
+
+- ServiceNow documentation on data policy enforcement, its applicability to imports and web services, dictionary read-only options and non-production read-only testing. <a href="#ref-287">[287]</a> <a href="#ref-288">[288]</a> <a href="#ref-289">[289]</a> <a href="#ref-290">[290]</a>
+
+- ServiceNow documentation and support on server-side and client-side GlideRecord, Global Business Rules, client-generated-script hardening, guarded-script enforcement and assessment before adoption. <a href="#ref-265">[265]</a> <a href="#ref-266">[266]</a> <a href="#ref-267">[267]</a> <a href="#ref-268">[268]</a> <a href="#ref-269">[269]</a> <a href="#ref-270">[270]</a> <a href="#ref-271">[271]</a> <a href="#ref-272">[272]</a> <a href="#ref-273">[273]</a> <a href="#ref-274">[274]</a> <a href="#ref-275">[275]</a> <a href="#ref-276">[276]</a> <a href="#ref-277">[277]</a> <a href="#ref-278">[278]</a> <a href="#ref-279">[279]</a> <a href="#ref-280">[280]</a>
 
 - [ServiceNow Product Documentation](https://www.servicenow.com/docs/) — search the applicable release for ACL rule evaluation, empty access control rules, and GlideRecordSecure. <a href="#ref-14">[14]</a> <a href="#ref-15">[15]</a> <a href="#ref-203">[203]</a>
 - [ServiceNow Developer API reference](https://developer.servicenow.com/) — search for GlideRecordSecure, GlideElement, GlideAjax and GlideForm. <a href="#ref-16">[16]</a> <a href="#ref-17">[17]</a> <a href="#ref-18">[18]</a> <a href="#ref-203">[203]</a>
@@ -5152,7 +5571,7 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 
 **Email, embedded HTML and untrusted record content**
 
-- ServiceNow documentation on journal code tags, disabling embedded HTML and JavaScript, HTML and translated-HTML sanitization, escaping in lists, field attributes and sanitizer configuration, plus email body variables and the Incident description support article. <a href="#ref-251">[251]</a> <a href="#ref-252">[252]</a> <a href="#ref-253">[253]</a> <a href="#ref-254">[254]</a> <a href="#ref-255">[255]</a> <a href="#ref-256">[256]</a> <a href="#ref-257">[257]</a> <a href="#ref-258">[258]</a> <a href="#ref-259">[259]</a> <a href="#ref-260">[260]</a> <a href="#ref-261">[261]</a> <a href="#ref-262">[262]</a> <a href="#ref-264">[264]</a>
+- ServiceNow documentation on journal code tags, disabling embedded HTML and JavaScript, HTML and translated-HTML sanitisation, escaping in lists, field attributes and sanitiser configuration, plus email body variables and the Incident description support article. <a href="#ref-251">[251]</a> <a href="#ref-252">[252]</a> <a href="#ref-253">[253]</a> <a href="#ref-254">[254]</a> <a href="#ref-255">[255]</a> <a href="#ref-256">[256]</a> <a href="#ref-257">[257]</a> <a href="#ref-258">[258]</a> <a href="#ref-259">[259]</a> <a href="#ref-260">[260]</a> <a href="#ref-261">[261]</a> <a href="#ref-262">[262]</a> <a href="#ref-264">[264]</a>
 - OWASP guidance on cross-site scripting and excess agent authority, including indirect prompt injection through email. <a href="#ref-133">[133]</a> <a href="#ref-263">[263]</a>
 
 **GraphQL**
