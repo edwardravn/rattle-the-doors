@@ -7,6 +7,20 @@ copyright: "Copyright © 2026 Edward Ravn (e.ravn@pseudonymic.com)"
 lang: en-GB
 ---
 
+<!-- title-page-disclaimer-start -->
+**Disclaimer**
+
+This book and its accompanying code examples are provided for educational and informational purposes only. They are provided “as is”, without warranty of any kind, express or implied, including, without limitation, any implied warranties of merchantability, fitness for a particular purpose, accuracy, completeness or non-infringement.
+
+The author makes no representation or warranty that the procedures, recommendations or code examples described in this book are free from errors, suitable for any particular environment or sufficient to identify or prevent all security vulnerabilities. Platform behaviour may vary depending on the ServiceNow release, installed applications, configuration and customisations.
+
+Readers are responsible for independently verifying the accuracy, suitability and consequences of any recommendation or code example before implementation. All security testing must be conducted with appropriate authorisation and within an expressly approved scope. Procedures and configuration changes should be thoroughly tested in an isolated, non-production environment before being considered for production use.
+
+To the fullest extent permitted by applicable law, the author shall not be liable for any direct, indirect, incidental, consequential, special or other damages arising from the use or misuse of, or reliance upon, this book or its accompanying code examples, including loss of data, loss of revenue, business interruption, security breaches or damage to systems.
+
+Nothing in this disclaimer excludes or limits any liability that cannot lawfully be excluded or limited under applicable law, or restricts the permissions granted under the applicable licences.
+<!-- title-page-disclaimer-end -->
+
 # Start here
 
 Read this short section first. After that, the chapters can be read in any order, and each one stands on its own.
