@@ -1,0 +1,159 @@
+/**
+ * Counts active record ACLs defined directly on each selected table, including tables
+ * with no matching rules. The counts alone cannot establish effective access.
+ *
+ * Omit an argument or pass null, undefined or a blank string to keep its default. An
+ * empty array also restores the default list. Use an array for multiple values.
+ *
+ * @param {boolean} [summaryOnly=false] - Set to true to suppress detail rows. Counts,
+ *     progress and diagnostic messages are still logged.
+ * @param {(string|string[])} [prefixes] - One name prefix or an array of prefixes.
+ *     Defaults to 'u_' and 'x_'.
+ * @param {(string|string[])} [operations] - One operation or an array drawn from
+ *     'create', 'read', 'write' and 'delete'. Defaults to all four.
+ * @param {number} [progressEvery=5000] - Positive whole number of counting-loop
+ *     passes between progress messages.
+ * @returns {void} Writes the results to the ServiceNow system log.
+ * @see Rattle the Doors, Appendix C.2
+ * @example
+ * auditCustomTableACLCoverage(false, null, ['read', 'write']);
+ */
+function auditCustomTableACLCoverage(summaryOnly,
+    prefixes, operations, progressEvery) {
+  var start = new Date().getTime(), total = 0, gaps = 0, seenRows = 0;
+  var suffix = Math.floor(Math.random() * 1000000);
+  var tag = '^auditCustomTableACLCoverage^' + start + '-' + suffix;
+  function note(s) { gs.info(s + tag); }
+  function gap(s) { gaps++; note('GAP ' + s); }
+  function blank(x) {
+    return x == null || (typeof x === 'string' && !x.trim());
+  }
+  function list(a, defaults, valid, param, expected) {
+    if (blank(a) || (Array.isArray(a) && !a.length))
+      return defaults;
+    var single = typeof a === 'string';
+    if (single) a = [a];
+    if (!Array.isArray(a))
+      return reject(param, 'a string or an array of strings');
+    var result = [];
+    for (var i = 0; i < a.length; i++) {
+      var item = typeof a[i] === 'string' ? a[i].trim() : '';
+      if (!valid.test(item))
+        return reject(single ? param : param + '[' + i + ']',
+          expected);
+      if (result.indexOf(item) < 0) result.push(item);
+    }
+    return result;
+  }
+  function tick() {
+    if (++seenRows % progressEvery === 0)
+      note('Progress: ' + seenRows + ' passes');
+  }
+  function row(id, name, table, check, detail) {
+    total++;
+    if (summaryOnly) return;
+    var cells = [id, name, table, check, detail];
+    for (var i = 0; i < cells.length; i++)
+      cells[i] = String(cells[i] == null ? '' : cells[i]).replace(
+        /[\r\n^]+/g, ' ');
+    note(cells.join('^'));
+  }
+  note('Start');
+  var stopped = false, invalid = false;
+  function reject(param, expected) {
+    invalid = true;
+    note('Invalid ' + param + '. Expected ' + expected + '.');
+  }
+  try { review(); }
+  catch (err) {
+    stopped = true;
+    gap('Check scope and data model.');
+  }
+  var status = stopped ? 'Stopped early' :
+    invalid ? 'Invalid arguments' : gaps ? 'Review gaps' : 'Finished';
+  note('End: ' + status + ', details=' + total + ', gaps=' + gaps +
+    ', ms=' + (new Date().getTime() - start));
+
+  function review() {
+    if (blank(summaryOnly)) summaryOnly = false;
+    if (blank(progressEvery)) progressEvery = 5000;
+    if (typeof summaryOnly !== 'boolean')
+      return reject('summaryOnly', 'true or false');
+    if (typeof progressEvery !== 'number' ||
+        !isFinite(progressEvery) || progressEvery < 1 ||
+        progressEvery % 1)
+      return reject('progressEvery', 'a positive whole number');
+    prefixes = list(prefixes, ['u_', 'x_'], /^[a-zA-Z0-9_]+$/,
+      'prefixes', 'a prefix of letters, digits or underscores');
+    if (!prefixes) return;
+    var ops = list(operations, ['create', 'read', 'write',
+      'delete'], /^(create|read|write|delete)$/,
+      'operations', 'create, read, write or delete');
+    if (!ops) return;
+    function restrict(gr) {
+      var q = gr.addQuery('name', 'STARTSWITH', prefixes[0]);
+      for (var i = 1; i < prefixes.length; i++)
+        q.addOrCondition('name', 'STARTSWITH', prefixes[i]);
+    }
+    var a = new GlideRecord('sys_security_acl');
+    var t = new GlideRecord('sys_db_object');
+    if (!a.isValid() || !t.isValid() || !a.isValidField('type') ||
+      !a.isValidField('operation') || !a.isValidField('name') ||
+      !a.isValidField('active') || !t.isValidField('name')) {
+      gap('Check ACL and table definitions'); return;
+    }
+    var decision = a.isValidField('decision_type');
+    if (!decision) gap('Decision type unavailable. Counts only.');
+    var parent = t.isValidField('super_class');
+    if (!parent) gap('Parent field unavailable');
+    var byName = {}, tables = 0, missing = 0;
+    a.addActiveQuery();
+    a.addQuery('type.name', 'record');
+    a.addQuery('operation', 'IN', ops.join(','));
+    restrict(a);
+    a.query();
+    while (a.next()) {
+      tick();
+      var name = a.getValue('name') || '';
+      if (name.indexOf('.') >= 0) continue;
+      var key = '@' + name + ':' + a.getValue('operation');
+      var item = byName[key] || { count: 0, labels: {} };
+      item.count++;
+      if (decision) {
+        var label = '@' + (a.getDisplayValue('decision_type') ||
+          '(unset)');
+        item.labels[label] = (item.labels[label] || 0) + 1;
+      }
+      byName[key] = item;
+    }
+    restrict(t);
+    t.orderBy('name');
+    t.query();
+    while (t.next()) {
+      tick(); tables++;
+      var tableName = t.getValue('name');
+      var base = parent ? (t.getDisplayValue('super_class') ||
+        '(none shown)') :
+        '(unavailable)';
+      var parts = ['parent=' + base], absent = [];
+      ops.forEach(function (op) {
+        var entry = byName['@' + tableName + ':' + op];
+        var counts = [];
+        if (!entry) absent.push(op);
+        else for (var k in entry.labels) {
+          if (entry.labels.hasOwnProperty(k))
+            counts.push(k.substring(1) + '=' + entry.labels[k]);
+        }
+        parts.push(op + '=' + (entry ? entry.count : 0) +
+          (counts.length ? ' (' + counts.join(', ') + ')' : ''));
+      });
+      if (absent.length) missing++;
+      row(t.getUniqueValue(), tableName, 'sys_db_object',
+        absent.length ? 'No exact rule: ' + absent.join(', ') :
+          'All selected operations present',
+        parts.join('; '));
+    }
+    note('Tables=' + tables + ', missing one or more exact rules=' +
+      missing);
+  }
+}

@@ -1,0 +1,149 @@
+/**
+ * Reviews active Business Rules whose Table is Global. Reports each rule, its access
+ * settings and any code patterns found, without calling the functions it contains.
+ *
+ * Omit an argument or pass null, undefined or a blank string to keep its default. An
+ * empty array also restores the default list. Use an array for multiple values.
+ *
+ * @param {boolean} [summaryOnly=false] - Set to true to suppress detail rows. Counts,
+ *     progress and diagnostic messages are still logged.
+ * @param {(string|string[])} [scopeIds] - One scope sys_id or an array of IDs. Use
+ *     'global' or a 32-character lower-case hexadecimal ID. Defaults to all visible
+ *     scopes. This filter leaves the execution scope unchanged.
+ * @param {number} [progressEvery=5000] - Positive whole number of counting-loop
+ *     passes between progress messages.
+ * @returns {void} Writes the results to the ServiceNow system log.
+ * @see Rattle the Doors, Appendix C.3
+ * @example
+ * auditGlobalBusinessRules(false, 'global');
+ */
+function auditGlobalBusinessRules(summaryOnly,
+    scopeIds, progressEvery) {
+  var start = new Date().getTime(), total = 0, gaps = 0, seenRows = 0;
+  var suffix = Math.floor(Math.random() * 1000000);
+  var tag = '^auditGlobalBusinessRules^' + start + '-' + suffix;
+  function note(s) { gs.info(s + tag); }
+  function gap(s) { gaps++; note('GAP ' + s); }
+  function blank(x) {
+    return x == null || (typeof x === 'string' && !x.trim());
+  }
+  function list(a, defaults, valid, param, expected) {
+    if (blank(a) || (Array.isArray(a) && !a.length))
+      return defaults;
+    var single = typeof a === 'string';
+    if (single) a = [a];
+    if (!Array.isArray(a))
+      return reject(param, 'a string or an array of strings');
+    var result = [];
+    for (var i = 0; i < a.length; i++) {
+      var item = typeof a[i] === 'string' ? a[i].trim() : '';
+      if (!valid.test(item))
+        return reject(single ? param : param + '[' + i + ']',
+          expected);
+      if (result.indexOf(item) < 0) result.push(item);
+    }
+    return result;
+  }
+  function tick() {
+    if (++seenRows % progressEvery === 0)
+      note('Progress: ' + seenRows + ' passes');
+  }
+  function row(id, name, table, check, detail) {
+    total++;
+    if (summaryOnly) return;
+    var cells = [id, name, table, check, detail];
+    for (var i = 0; i < cells.length; i++)
+      cells[i] = String(cells[i] == null ? '' : cells[i]).replace(
+        /[\r\n^]+/g, ' ');
+    note(cells.join('^'));
+  }
+  note('Start');
+  var stopped = false, invalid = false;
+  function reject(param, expected) {
+    invalid = true;
+    note('Invalid ' + param + '. Expected ' + expected + '.');
+  }
+  try { review(); }
+  catch (err) {
+    stopped = true;
+    gap('Check scope and data model.');
+  }
+  var status = stopped ? 'Stopped early' :
+    invalid ? 'Invalid arguments' : gaps ? 'Review gaps' : 'Finished';
+  note('End: ' + status + ', details=' + total + ', gaps=' + gaps +
+    ', ms=' + (new Date().getTime() - start));
+
+  function review() {
+    if (blank(summaryOnly)) summaryOnly = false;
+    if (blank(progressEvery)) progressEvery = 5000;
+    if (typeof summaryOnly !== 'boolean')
+      return reject('summaryOnly', 'true or false');
+    if (typeof progressEvery !== 'number' ||
+        !isFinite(progressEvery) || progressEvery < 1 ||
+        progressEvery % 1)
+      return reject('progressEvery', 'a positive whole number');
+    scopeIds = list(scopeIds, [], /^(global|[a-f0-9]{32})$/,
+      'scopeIds', 'global or a 32-digit lower-case hex sys_id');
+    if (!scopeIds) return;
+    var br = new GlideRecord('sys_script');
+    var fields = ['collection', 'active', 'name', 'script',
+      'client_callable', 'access', 'sys_scope', 'sys_id'];
+    if (!br.isValid()) { gap('Table unavailable'); return; }
+    for (var k = 0; k < fields.length; k++) {
+      if (!br.isValidField(fields[k])) {
+        gap('Missing field: ' + fields[k]); return;
+      }
+    }
+    br.addQuery('collection', 'global');
+    br.addQuery('active', true);
+    if (scopeIds.length)
+      br.addQuery('sys_scope', 'IN', scopeIds.join(','));
+    br.orderBy('name');
+    br.query();
+    var inspected = 0;
+    while (br.next()) {
+      tick(); inspected++;
+      var script = br.getValue('script') || '';
+      var callable = br.getValue('client_callable');
+      var access = br.getValue('access') || '(empty)';
+      var accessLabel = br.getElement('access').getDisplayValue() ||
+        '(empty)';
+      var flags = [];
+      if (callable === '1' || callable === 'true')
+        flags.push('client callable');
+      else if (callable === null || callable === '')
+        flags.push('callable flag empty; verify');
+      else if (callable !== '0' && callable !== 'false')
+        flags.push('unrecognised callable value; verify');
+      if (/new\s+(global\.)?GlideRecord\s*\(/.test(script))
+        flags.push('plain GlideRecord');
+      if (/\bGlideQuery\b/.test(script))
+        flags.push('GlideQuery; review access');
+      var writes =
+        /\.(insert|update|deleteRecord|deleteMultiple)\s*\(/;
+      var bulk = /\.(updateMultiple|insertOrUpdate)\s*\(/;
+      var refs =
+        /\.(insertWithReferences|updateWithReferences)\s*\(/;
+      if (writes.test(script) || bulk.test(script) || refs.test(
+        script))
+        flags.push('possible database write');
+      if (/deleteAllRecords\s*\(/.test(script))
+        flags.push('review destructive helper');
+      if (access === 'public')
+        flags.push('potential cross-scope availability');
+      else if (/all application scopes/i.test(accessLabel))
+        flags.push('possible cross-scope availability; verify');
+      else if (access !== 'package_private')
+        flags.push('scope access value; verify');
+      if (/\bsetWorkflow\s*\(\s*false\s*\)/.test(script))
+        flags.push('workflow suppression; trace callers');
+      row(br.getUniqueValue(), br.getValue('name'), 'sys_script',
+        flags.join(', ') || 'Review',
+        'scope=' + br.getDisplayValue('sys_scope') +
+        '; callable=' + (callable == null || callable === '' ?
+          '(empty)' : callable) +
+        '; access=' + access + ' (' + accessLabel + ')');
+    }
+    note('Active rules inspected=' + inspected);
+  }
+}

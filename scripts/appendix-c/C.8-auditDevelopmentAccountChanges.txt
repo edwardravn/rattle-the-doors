@@ -1,0 +1,164 @@
+/**
+ * Reviews application files last updated by the selected accounts during a rolling
+ * UTC period. Examines the current source and reports coverage separately from
+ * matches. Version history is needed to attribute a change.
+ *
+ * Omit an argument or pass null, undefined or a blank string to keep its default. An
+ * empty array also restores the default list. Use an array for multiple values.
+ *
+ * @param {boolean} [summaryOnly=false] - Set to true to suppress detail rows. Counts,
+ *     progress and diagnostic messages are still logged.
+ * @param {(string|string[])} [accounts] - One login name or an array of login names
+ *     matched against sys_updated_by. Defaults to the examples 'x_build_agent_dev'
+ *     and 'coding.agent.dev'. Substitute your own names.
+ * @param {number} [days=30] - Positive whole number of days to look back from the
+ *     time the script runs, up to 2147483647.
+ * @param {number} [progressEvery=5000] - Positive whole number of counting-loop
+ *     passes between progress messages.
+ * @returns {void} Writes the results to the ServiceNow system log.
+ * @see Rattle the Doors, Appendix C.8
+ * @example
+ * auditDevelopmentAccountChanges(false, 'build', 7);
+ * auditDevelopmentAccountChanges(false, ['build', 'deploy'], 7);
+ */
+function auditDevelopmentAccountChanges(summaryOnly,
+    accounts, days, progressEvery) {
+  var start = new Date().getTime(), total = 0, gaps = 0, seenRows = 0;
+  var suffix = Math.floor(Math.random() * 1000000);
+  var tag = '^auditDevelopmentAccountChanges^' + start + '-' + suffix;
+  function note(s) { gs.info(s + tag); }
+  function gap(s) { gaps++; note('GAP ' + s); }
+  function blank(x) {
+    return x == null || (typeof x === 'string' && !x.trim());
+  }
+  function list(a, defaults, valid, param, expected) {
+    if (blank(a) || (Array.isArray(a) && !a.length))
+      return defaults;
+    var single = typeof a === 'string';
+    if (single) a = [a];
+    if (!Array.isArray(a))
+      return reject(param, 'a string or an array of strings');
+    var result = [];
+    for (var i = 0; i < a.length; i++) {
+      var item = typeof a[i] === 'string' ? a[i].trim() : '';
+      if (!valid.test(item))
+        return reject(single ? param : param + '[' + i + ']',
+          expected);
+      if (result.indexOf(item) < 0) result.push(item);
+    }
+    return result;
+  }
+  function tick() {
+    if (++seenRows % progressEvery === 0)
+      note('Progress: ' + seenRows + ' passes');
+  }
+  function row(id, name, table, check, detail) {
+    total++;
+    if (summaryOnly) return;
+    var cells = [id, name, table, check, detail];
+    for (var i = 0; i < cells.length; i++)
+      cells[i] = String(cells[i] == null ? '' : cells[i]).replace(
+        /[\r\n^]+/g, ' ');
+    note(cells.join('^'));
+  }
+  note('Start');
+  var stopped = false, invalid = false;
+  function reject(param, expected) {
+    invalid = true;
+    note('Invalid ' + param + '. Expected ' + expected + '.');
+  }
+  try { review(); }
+  catch (err) {
+    stopped = true;
+    gap('Check scope and data model.');
+  }
+  var status = stopped ? 'Stopped early' :
+    invalid ? 'Invalid arguments' : gaps ? 'Review gaps' : 'Finished';
+  note('End: ' + status + ', details=' + total + ', gaps=' + gaps +
+    ', ms=' + (new Date().getTime() - start));
+  function review() {
+    if (blank(summaryOnly)) summaryOnly = false;
+    if (blank(progressEvery)) progressEvery = 5000;
+    if (typeof summaryOnly !== 'boolean')
+      return reject('summaryOnly', 'true or false');
+    if (typeof progressEvery !== 'number' ||
+        !isFinite(progressEvery) || progressEvery < 1 ||
+        progressEvery % 1)
+      return reject('progressEvery', 'a positive whole number');
+    accounts = list(accounts, ['x_build_agent_dev',
+      'coding.agent.dev'], /^[^,\s^]+$/, 'accounts',
+      'a login name without spaces, commas or carets');
+    if (!accounts) return;
+    if (blank(days)) days = 30;
+    if (typeof days !== 'number' || !isFinite(days) ||
+        days < 1 || days % 1 || days > 2147483647)
+      return reject('days', 'a whole number from 1 to 2147483647');
+    var checks = [
+      { re: /new\s+GlideRecord\s*\(/, why: 'plain GlideRecord' },
+      { re: /addEncodedQuery\s*\(/, why: 'addEncodedQuery' },
+      { re: /getParameter\s*\(/, why: 'reads request parameters' },
+      { re: /setWorkflow\s*\(\s*false\s*\)/,
+        why: 'setWorkflow(false)' },
+      { re: /NOESC:|no_escape/, why: 'escaping switched off' },
+      { re: /innerHTML\s*=/, why: 'innerHTML' },
+      { re: new RegExp('(api[_-]?key|secret|' +
+        'token|passw(or)?d)\\s*[:=]\\s*[\'"][^\'"\\s]{8,}[\'"]', 'i'),
+          why: 'possible hard-coded secret' }
+    ];
+    var codeFields = ['script', 'html', 'client_script',
+      'processing_script', 'xml', 'operation_script'];
+    var since = new GlideDateTime();
+    since.addDaysUTC(-days);
+    var m = new GlideRecord('sys_metadata');
+    // last updater only, not complete history
+    m.addQuery('sys_updated_by', 'IN', accounts.join(','));
+    m.addQuery('sys_updated_on', '>=', since);
+    m.orderBy('sys_class_name');
+    m.query();
+    var files = 0, examined = 0, unlisted = 0, incomplete = 0;
+    while (m.next()) {
+      tick(); files++;
+      var cls = m.getValue('sys_class_name'), id = m.getUniqueValue();
+      var flags = [], available = 0, checked = 0, status =
+        'Record unavailable';
+      try {
+        var rec = cls && gs.tableExists(cls) ? new GlideRecord(cls) :
+          null;
+        if (rec && rec.get(id)) {
+          if (cls === 'sys_script_include' && rec.getValue(
+            'client_callable') === '1')
+            flags.push('client_callable: enabled');
+          codeFields.forEach(function (f) {
+            if (!rec.isValidField(f)) return;
+            available++;
+            var value = rec.getValue(f);
+            if (!value) return;
+            checked++;
+            checks.forEach(function (c) {
+              if (c.re.test(value)) flags.push(f + ': ' + c.why);
+            });
+          });
+          if (!available) status = 'No listed source fields';
+          else if (!checked) status = 'No source text available';
+          else status = flags.length ? 'Review flags' :
+            'No matching patterns';
+        }
+      } catch (err) { status = 'Read error'; }
+      if (status === 'No listed source fields') unlisted++;
+      else if (status === 'Read error' ||
+          status === 'Record unavailable' ||
+          status === 'No source text available') incomplete++;
+      else examined++;
+      row(id, m.getDisplayValue(), cls || 'sys_metadata', status,
+        m.getValue('sys_updated_by') + ' on ' + m.getValue(
+          'sys_updated_on') +
+        '; non-empty fields examined=' + checked +
+        (flags.length ? '; ' + flags.join('; ') : ''));
+    }
+    note('Files selected=' + files + ', source examined=' +
+      examined + ', no listed source fields=' + unlisted +
+      ', coverage check needed=' + incomplete);
+    if (incomplete) gap('Files requiring a coverage check=' +
+      incomplete);
+  }
+}

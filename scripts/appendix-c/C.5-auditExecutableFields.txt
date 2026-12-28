@@ -1,0 +1,199 @@
+/**
+ * Reviews dictionary entries for code types, calculations, scripted defaults and
+ * reference qualifiers. Reports dictionary rows, fields examined and matches
+ * separately.
+ *
+ * Omit an argument or pass null, undefined or a blank string to keep its default. An
+ * empty array also restores the default list. Use an array for multiple values.
+ *
+ * @param {boolean} [summaryOnly=false] - Set to true to suppress detail rows. Counts,
+ *     progress and diagnostic messages are still logged.
+ * @param {(string|string[])} [prefixes] - One prefix or an array matched against
+ *     either table or column names. Defaults to 'u_' and 'x_'.
+ * @param {(string|string[])} [codeTypes] - One internal type name or an array of
+ *     names. Defaults to the nine types listed in the function.
+ * @param {string} [calculatedField='calculated'] - Dictionary field indicating
+ *     whether the value is calculated.
+ * @param {string} [typeField='calculation_type'] - Dictionary field identifying the
+ *     type of calculation.
+ * @param {string} [expressionField='calculation'] - Dictionary field holding the
+ *     script or formula.
+ * @param {number} [progressEvery=5000] - Positive whole number of counting-loop
+ *     passes between progress messages.
+ * @returns {void} Writes the results to the ServiceNow system log.
+ * @see Rattle the Doors, Appendix C.5
+ * @example
+ * auditExecutableFields(false, 'u_');
+ */
+function auditExecutableFields(summaryOnly,
+    prefixes, codeTypes, calculatedField, typeField,
+    expressionField, progressEvery) {
+  var start = new Date().getTime(), total = 0, gaps = 0, seenRows = 0;
+  var suffix = Math.floor(Math.random() * 1000000);
+  var tag = '^auditExecutableFields^' + start + '-' + suffix;
+  function note(s) { gs.info(s + tag); }
+  function gap(s) { gaps++; note('GAP ' + s); }
+  function blank(x) {
+    return x == null || (typeof x === 'string' && !x.trim());
+  }
+  function list(a, defaults, valid, param, expected) {
+    if (blank(a) || (Array.isArray(a) && !a.length))
+      return defaults;
+    var single = typeof a === 'string';
+    if (single) a = [a];
+    if (!Array.isArray(a))
+      return reject(param, 'a string or an array of strings');
+    var result = [];
+    for (var i = 0; i < a.length; i++) {
+      var item = typeof a[i] === 'string' ? a[i].trim() : '';
+      if (!valid.test(item))
+        return reject(single ? param : param + '[' + i + ']',
+          expected);
+      if (result.indexOf(item) < 0) result.push(item);
+    }
+    return result;
+  }
+  function tick() {
+    if (++seenRows % progressEvery === 0)
+      note('Progress: ' + seenRows + ' passes');
+  }
+  function row(id, name, table, check, detail) {
+    total++;
+    if (summaryOnly) return;
+    var cells = [id, name, table, check, detail];
+    for (var i = 0; i < cells.length; i++)
+      cells[i] = String(cells[i] == null ? '' : cells[i]).replace(
+        /[\r\n^]+/g, ' ');
+    note(cells.join('^'));
+  }
+  note('Start');
+  var stopped = false, invalid = false;
+  function reject(param, expected) {
+    invalid = true;
+    note('Invalid ' + param + '. Expected ' + expected + '.');
+  }
+  try { review(); }
+  catch (err) {
+    stopped = true;
+    gap('Check scope and data model.');
+  }
+  var status = stopped ? 'Stopped early' :
+    invalid ? 'Invalid arguments' : gaps ? 'Review gaps' : 'Finished';
+  note('End: ' + status + ', details=' + total + ', gaps=' + gaps +
+    ', ms=' + (new Date().getTime() - start));
+
+  function review() {
+    if (blank(summaryOnly)) summaryOnly = false;
+    if (blank(progressEvery)) progressEvery = 5000;
+    if (typeof summaryOnly !== 'boolean')
+      return reject('summaryOnly', 'true or false');
+    if (typeof progressEvery !== 'number' ||
+        !isFinite(progressEvery) || progressEvery < 1 ||
+        progressEvery % 1)
+      return reject('progressEvery', 'a positive whole number');
+    prefixes = list(prefixes, ['u_', 'x_'], /^[a-zA-Z0-9_]+$/,
+      'prefixes', 'a prefix of letters, digits or underscores');
+    if (!prefixes) return;
+    var fieldName = /^[a-zA-Z0-9_]+$/;
+    codeTypes = list(codeTypes, ['script', 'script_client',
+      'script_plain', 'script_server',
+      'email_script', 'html_script', 'html_template', 'xml',
+      'condition_string'], fieldName, 'codeTypes',
+      'a type name using letters, digits or underscores');
+    if (!codeTypes) return;
+    if (blank(calculatedField)) calculatedField = 'calculated';
+    if (blank(typeField)) typeField = 'calculation_type';
+    if (blank(expressionField)) expressionField = 'calculation';
+    function valid(x) {
+      return typeof x === 'string' && fieldName.test(x);
+    }
+    var format = 'a field name using letters, digits or underscores';
+    if (!valid(calculatedField))
+      return reject('calculatedField', format);
+    if (!valid(typeField)) return reject('typeField', format);
+    if (!valid(expressionField))
+      return reject('expressionField', format);
+
+    var d = new GlideRecord('sys_dictionary');
+    var a = new GlideRecord('sys_security_acl');
+    if (!d.isValid() || !a.isValid() || !d.isValidField(
+      'internal_type') ||
+      !d.isValidField('element') || !d.isValidField('name') ||
+      !a.isValidField('type') || !a.isValidField('operation') ||
+      !a.isValidField('active') || !a.isValidField('name')) {
+      gap('Check dictionary and ACL fields'); return;
+    }
+    var writes = {}, inspected = 0, columns = 0, flagged = 0;
+    a.addActiveQuery();
+    a.addQuery('type.name', 'record');
+    a.addQuery('operation', 'write');
+    a.addQuery('name', 'CONTAINS', '.');
+    a.query();
+    while (a.next()) {
+      tick();
+      writes['@' + a.getValue('name')] = true;
+    }
+    var fields = ['default_value', 'reference_qual'].filter(function (
+      f) {
+      if (d.isValidField(f)) return true;
+      gap('Dictionary field unavailable: ' + f);
+      return false;
+    });
+    var hasFlag = d.isValidField(calculatedField);
+    var hasKind = d.isValidField(typeField);
+    var hasExpr = d.isValidField(expressionField);
+    if (!hasFlag) gap('Check calculated fields manually');
+    if (!hasKind) gap('Check calculation types manually');
+    if (!hasExpr) gap('Check calculation contents manually');
+    var unknown = 0;
+    var q = d.addQuery('name', 'STARTSWITH', prefixes[0]);
+    prefixes.forEach(function (p, i) {
+      if (i) q.addOrCondition('name', 'STARTSWITH', p);
+      q.addOrCondition('element', 'STARTSWITH', p);
+    });
+    d.query();
+    while (d.next()) {
+      tick(); inspected++;
+      if (!d.getValue('element')) continue;
+      columns++;
+      var col = d.getValue('name') + '.' + d.getValue('element');
+      var type = d.getValue('internal_type');
+      var flags = [];
+      if (codeTypes.indexOf(type) >= 0)
+        flags.push(type + (writes['@' + col] ?
+          ': exact write ACL found' : ': no exact write ACL found'));
+      fields.forEach(function (f) {
+        if (/^\s*javascript:/i.test(d.getValue(f) || '')) flags.push(
+          f);
+      });
+      var on = hasFlag ? d.getValue(calculatedField) : null;
+      var filled = hasExpr &&
+        /\S/.test(d.getValue(expressionField) || '');
+      if (on === '1' || on === 'true') {
+        var raw = hasKind ? d.getValue(typeField) : '';
+        var label = hasKind ? d.getDisplayValue(typeField) : '';
+        var mode = String(raw || '').toLowerCase();
+        if (mode !== 'script' && mode !== 'formula')
+          mode = String(label || '').toLowerCase();
+        if (mode !== 'script' && mode !== 'formula') {
+          mode = 'check type manually';
+          unknown++;
+        }
+        flags.push('Calculation: ' + mode);
+        if (hasExpr && !filled)
+          flags.push('Expression blank or unavailable');
+      } else if (filled && on !== '0' && on !== 'false') {
+        flags.push('Check calculation status and type');
+        unknown++;
+      }
+      if (flags.length) {
+        flagged++;
+        row(d.getUniqueValue(), col, 'sys_dictionary', 'Review',
+          flags.join('; '));
+      }
+    }
+    if (unknown) gap('Review calculation metadata: ' + unknown);
+    note('Dictionary rows=' + inspected + ', fields examined=' +
+      columns + ', matched=' + flagged);
+  }
+}

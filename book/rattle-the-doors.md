@@ -21,15 +21,7 @@ To the fullest extent permitted by applicable law, the author shall not be liabl
 Nothing in this disclaimer excludes or limits any liability that cannot lawfully be excluded or limited under applicable law, or restricts the permissions granted under the applicable licences.
 <!-- title-page-disclaimer-end -->
 
-# Start here
-
-Read this short section first. After that, the chapters can be read in any order, and each one stands on its own.
-
-::: {.terms}
-**Acronyms in this section.** **API:** application programming interface, a defined way for one program to talk to another. **ACL:** access control list, ServiceNow's record- and field-level permission rules. **UI:** user interface. **REST:** representational state transfer, the common style of web API. **GraphQL:** a query language for APIs, described in Part V and Appendix A. **AI:** artificial intelligence. **CC:** Creative Commons. **CMDB:** configuration management database. **GRC:** governance, risk and compliance. **IRM:** integrated risk management. **MID:** Management, Instrumentation and Discovery (MID Server). **MIT:** Massachusetts Institute of Technology (MIT licence).
-:::
-
-## About this book
+# About this book
 
 Much ServiceNow security advice focuses on features: turn on the High Security Settings plugin, read the Security Center score, apply the latest patch. All of that matters. But even a fully patched instance can be vulnerable because of **configuration**: an access control that was left open, a widget that was public, a Script Include that trusted the browser, an integration user with too much, a property changed years ago and never reviewed. The platform may be working exactly as configured. The configuration can be the vulnerability.
 
@@ -47,9 +39,9 @@ The book answers seven practical questions:
 6. **How do you secure the boundaries between automation, workspaces, domains, foundational data and outbound integrations?** (Part VII.)
 7. **How do you keep AI-written code from reopening the doors, and pull all of this into a repeatable review, a first 90 days and an interview answer?** (Part VIII, with three appendices in Part IX covering GraphQL, browser-console tests and security audit scripts.)
 
-The intended readers are ServiceNow administrators, developers, platform owners, architects and security staff. Every acronym is explained, and every idea comes with a way to test it.
+The intended readers are ServiceNow administrators, developers, platform owners, architects and security staff. The glossary explains the principal abbreviations, and every idea comes with a way to test it. The chapters stand on their own, so you can read them in any order.
 
-### How each chapter is built
+## How each chapter is built
 
 Most chapters follow the same pattern as the other books in this series:
 
@@ -61,29 +53,29 @@ Most chapters follow the same pattern as the other books in this series:
 - **In an interview:** a short model answer, as you might give it out loud.
 - **The security lens:** the risk angle, including, where it matters, physical and building security, because ServiceNow data often drives badges, rooms and visitors.
 
-Each chapter opens with a box listing the acronyms it uses. A full glossary is in Part IX.
+The boxes at the start of the chapters explain the main acronyms. The glossary is in Part IX.
 
-### A note on testing, authorisation and intent
+## A note on testing, authorisation and intent
 
 This book describes techniques an attacker could use so that you can test your defences. Agree the scope and dates in writing with the platform owner and security team. Prepare test accounts and synthetic data, and follow the rules of engagement in Chapter 2.
 
-### A note on the example company
+## A note on the example company
 
 Most examples use **Harborline Health**, a *fictional* mid-sized healthcare company with about 9,000 employees, three hospitals, a payments subsidiary and a facilities team that manages badges, rooms and visitors through ServiceNow. The same company appears in the other books in this series. The names, numbers and stories are **illustrative**. If you use them to prepare for an interview, replace them with true stories from your own work.
 
-### A note on accuracy and releases
+## A note on accuracy and releases
 
 As of December 2026, **Brazil** is the current generally available ServiceNow release family; Australia documentation is also used in this book. Product facts, names and defaults can differ by release, plugin and configuration. Confirm the behaviour on your own instance before relying on it. See *Sources and further reading*.
 
 The code and queries are teaching examples. Read each one before running it and check Chapter 2 for the appropriate test environment.
 
-### Copyright and licence
+## Copyright and licence
 
 © 2026 Edward Ravn. The text of this book is licensed under the **Creative Commons Attribution 4.0 International licence** (CC BY 4.0, <https://creativecommons.org/licenses/by/4.0/>): you may share and adapt it, including commercially, provided you give appropriate credit, link to the licence and indicate if you made changes. The **code examples** are additionally licensed under the **MIT licence**, so you may copy them into your own scripts under either licence. The source of this book is at <https://github.com/edwardravn/rattle-the-doors>.
 
 ServiceNow and the names of ServiceNow products are trademarks of ServiceNow, Inc. This book is independent: it is not affiliated with, sponsored by or endorsed by ServiceNow. Harborline Health and every person and event involving it are fictional.
 
-### Companion books
+## Companion books
 
 This book points to the others in the series rather than repeating them:
 
@@ -279,6 +271,8 @@ Test from the bottom up. The most important finding is usually "an account that 
 
 ### What to record
 
+A configuration tells you what should happen. A test tells you what happened under the conditions you tested. Establishing why it happened may require additional evidence.
+
 Record one line per test: the door (what control), the technique, the account, the expected result, the actual result, whether your monitoring detected it, and the fix. That record is the deliverable. It is what turns a scary afternoon into an audit artefact, a backlog and, after the fix, evidence.
 
 The finding is sensitive. A list of your instance's open doors is exactly what an attacker wants, so keep results in the security team's space, not in a public ticket or a shared channel, and treat the write-up at the classification of the data it describes.
@@ -287,7 +281,7 @@ The finding is sensitive. A list of your instance's open doors is exactly what a
 
 HTTP GET and GlideAjax are not inherently non-mutating; verify that the called implementation has no side effects. Diagnostic scripts can write logs even when they do not change the inspected records.
 
-Most of this book's checks are **read-only**: list a record, call a method, request an API, observe. Read-only checks are low risk and can often be run in production with approval. Prefer them. When a test must write (to prove a read-only field is actually writable, say), do it in a clone, against a test record you created, and clean up after.
+Most of this book's checks are **read-only**: list a record, call a method, request an API, observe. Read-only checks are low risk and can often be run in production with approval. Prefer them. When a test must write (to prove a read-only field is actually writable, say), use only designated synthetic records in the approved clone. Record who created each one, who owns it and who may attempt the change. Agree who will restore it afterwards and who will independently check that it has been restored.
 
 A **read-only audit script** reads configuration and reports what deserves a closer look. The eight in [Appendix C](#audit-start) leave the records they inspect unchanged, although they do write to the log. Read the guidance there before running one.
 
@@ -664,7 +658,7 @@ A UI Page has three parts, and each one is a door:
 Three features of Jelly matter for security:
 
 1. **It writes values directly into the page.** `${expression}` inserts a value during *phase one* of rendering; `$[expression]` inserts it during *phase two*. Tags prefixed `j:` and `g:` run in phase one, and `j2:` and `g2:` in phase two. If the value came from a user (a field, a URL parameter, a name) and is not escaped for where it lands, it becomes part of the page's code. <a href="#ref-126">[126]</a>
-2. **`<g:evaluate>` is server-side script, running as the requesting user.** It is as powerful as any Script Include. A plain `GlideRecord` inside it ignores ACLs (idea 4), so the page shows whatever the script fetches, regardless of what the viewer may read. <a href="#ref-125">[125]</a> <a href="#ref-203">[203]</a>
+2. **`<g:evaluate>` runs server-side code in the context of the request.** Like a Script Include, it can use plain `GlideRecord`, which does not automatically enforce record and field ACLs (idea 4). A page might use a value to make an internal decision. Trace what it actually returns, renders or otherwise discloses, and check the authorisation on each path. <a href="#ref-125">[125]</a> <a href="#ref-203">[203]</a>
 3. **Anything in the URL is the user's to change.** Parameters prefixed `sysparm_` are available to the page as variables and through `RP.getParameterValue()`. They are input, exactly like a form field, and the page should treat them that way.
 
 ### Door 1: escaping that is off, missing or wrong for the context
@@ -699,7 +693,7 @@ Compare the unsafe pattern with the safer alternative:
 <!-- SAFER: no no_escape; explicit HTML escaping in the body -->
 <g:evaluate var="jvar_title">
     var t = RP.getParameterValue('sysparm_title') + '';
-    t.length > 100 ? t.substring(0, 100) : t;   // validate: length, and allowed characters if you can
+    t.length > 100 ? t.substring(0, 100) : t;
 </g:evaluate>
 <h2>${HTML:jvar_title}</h2>
 
@@ -711,15 +705,15 @@ Compare the unsafe pattern with the safer alternative:
 
 Because `sysparm_` parameters reach the page, every UI Page that reads one is an input form, even if nobody thinks of it that way. Three things go wrong:
 
-- **Reflected XSS.** The page writes a parameter back out without escaping. Anyone who can get a signed-in user to click a crafted link (in an email, a chat message, a knowledge article) runs script in that user's session. Pages launched from emailed links are the classic case.
-- **IDOR.** The page takes a record's `sys_id` from the URL and shows it: `gr.get(RP.getParameterValue('sysparm_id'))`. A user who changes the identifier sees someone else's record. With plain `GlideRecord`, no ACL stands in the way.
+- **Reflected XSS.** The page writes untrusted input back into the response in a context where the browser can execute it as script. A signed-in user might follow a crafted link in an email, a chat message or a knowledge article. A form submission can also carry the input. <a href="#ref-133">[133]</a> <a href="#ref-366">[366]</a>
+- **IDOR.** The page takes a record's `sys_id` from the URL and shows it: `gr.get(RP.getParameterValue('sysparm_id'))`. Without a separate access check, changing the identifier may reveal someone else's record. Plain `GlideRecord` does not perform that check automatically. <a href="#ref-203">[203]</a>
 - **Encoded-query injection.** The page passes a parameter into `addEncodedQuery()`. ServiceNow's encoded queries have their own syntax, including `^NQ` (a new OR-ed query), so a crafted parameter can widen a narrow query to the whole table. Build queries with `addQuery(field, operator, value)` on validated values, never by passing a user's string into `addEncodedQuery()`.
 
 All three require the same controls as other call surfaces (Chapter 9): treat parameters as hostile, validate them, read data with `GlideRecordSecure` (or explicitly enforce both record and relevant field read permissions), and escape on the way out.
 
 ### Door 3: the processing script trusts the form
 
-When a UI Page's form is submitted, its **processing script** runs on the server with the posted values available as variables. Everything posted, including hidden fields the page set itself (the target record, the table name, an approval state, a "role checked" flag), can be changed in the browser's developer tools before submitting. A processing script that does `var gr = new GlideRecord(table); gr.get(sys_id); gr.state = 'approved'; gr.update();` with values from the form is a write API that any user who can open the page can aim at any record.
+When a UI Page's form is submitted, its **processing script** runs on the server with the posted values available as variables. Everything posted, including hidden fields the page set itself (the target record, the table name, an approval state, a "role checked" flag), can be changed in the browser's developer tools before submitting. A processing script that does `var gr = new GlideRecord(table); gr.get(sys_id); gr.state = 'approved'; gr.update();` with values from the form acts as a write API. If the caller controls the table and identifier, which records can the script reach, and what server-side checks prevent an unauthorised change?
 
 Two further checks:
 
@@ -740,7 +734,7 @@ Securing the page itself takes:
 
 ### Door 5: UI Macros multiply one mistake
 
-A **UI Macro** is a reusable Jelly fragment, included in forms (often as a **formatter**), other macros and UI Pages. One unescaped `${}` in a macro is XSS on every form and page that includes it, and a plain `GlideRecord` in a macro's `<g:evaluate>` exposes data on all of them. Macros deserve review in proportion to how widely they are used, and changes to them deserve the same scrutiny as a change to a Script Include. CMS dynamic content blocks are Jelly too, and on a public CMS site they sit behind the front door (Chapter 4).
+A **UI Macro** is a reusable Jelly fragment, included in forms (often as a **formatter**), other macros and UI Pages. An unescaped `${}` expression can create XSS where untrusted data reaches an executable browser context. Check each place the macro appears. If it uses plain `GlideRecord` in `<g:evaluate>`, follow the data from the query to the output and check what each viewer may see. <a href="#ref-125">[125]</a> <a href="#ref-133">[133]</a> <a href="#ref-203">[203]</a> Macros deserve review in proportion to how widely they are used, and changes to them deserve the same scrutiny as a change to a Script Include. CMS dynamic content blocks are Jelly too, and on a public CMS site they sit behind the front door (Chapter 4).
 
 ### Phase one, phase two and caching
 
@@ -793,7 +787,7 @@ Follow each flagged parameter from the request to the query or page. Use `auditJ
 
 - **Old UI is live attack surface.** Classic UI Pages and macros keep working through every upgrade, long after their authors have moved on. Inventory them, and retire the ones nobody uses.
 - **Escaping is a control: monitor it.** Put both escaping properties on the monitored-properties list (Chapter 14), and treat a new `no_escape` in a code review as a security change that needs a reason.
-- **Reflected XSS rides on trust.** It needs a user to click a link, and internal emails and notifications are the most trusted links there are. Pages opened from notifications deserve the closest review.
+- **Reflected XSS rides on trust.** A link in an internal email or notification is a common way to deliver it because readers tend to trust the sender. Pages opened from notifications deserve the closest review.
 - **Physical angle.** Facilities tools (badge printing, visitor sign-in, room and locker allocation, lobby kiosks) are often classic UI Pages because they were built years ago. A lobby kiosk is a shared, walk-up browser; a page that can be told which access zones to print is a door in the literal sense. Bring physical security into the review of any page that touches badges, zones or visitors.
 :::
 
@@ -1669,7 +1663,7 @@ The configuration that decides who is powerful, what the platform's quiet switch
 ## 13. Roles, elevation and least privilege
 
 ::: {.terms}
-**Acronyms in this chapter.** **ACL:** access control list. **IdP:** identity provider, the system that authenticates users. **OOB:** out of box. **API:** application programming interface. **SAML:** Security Assertion Markup Language. **LDAP:** Lightweight Directory Access Protocol. **AI:** artificial intelligence. **ECC:** External Communication Channel (the ECC queue). **GraphQL:** a query language for APIs, described in Part V and Appendix A. **ID:** identifier. **JAR:** Java archive. **MFA:** multi-factor authentication. **MID:** Management, Instrumentation and Discovery (MID Server). **REST:** representational state transfer. **SSO:** single sign-on. **UI:** user interface.
+**Acronyms in this chapter.** **ACL:** access control list. **IdP:** identity provider, the system that authenticates users. **OOB:** out of box. **API:** application programming interface. **SAML:** Security Assertion Markup Language. **LDAP:** Lightweight Directory Access Protocol. **AI:** artificial intelligence. **ECC:** External Communication Channel (the ECC Queue). **GraphQL:** a query language for APIs, described in Part V and Appendix A. **ID:** identifier. **JAR:** Java archive. **MFA:** multi-factor authentication. **MID:** Management, Instrumentation and Discovery (MID Server). **REST:** representational state transfer. **SSO:** single sign-on. **UI:** user interface.
 :::
 
 ::: {.question}
@@ -1690,7 +1684,7 @@ Three facts shape the review:
 
 - **`admin` held broadly, or used for daily work.** Administrators should use named accounts with the roles they need, and reach for full `admin` deliberately, not as a standing identity.
 - **Broad OOB roles to meet a narrow need.** Granting `itil` or an application admin role because one task needed one capability. Prefer a narrow custom role.
-- **Direct role grants.** Count `sys_user_has_role` with `inherited = false`. These are direct grant rows, not distinct users; de-duplicate user IDs if measuring people. To find out when access changed, check role history in `sys_audit_role`. With Role Management V2, verify that role auditing was enabled for the period under review. <a href="#ref-320">[320]</a>
+- **Direct role grants.** Filter `sys_user_has_role` on `inherited = false`. The row count gives you direct grants. To count accounts, count distinct referenced `sys_user` records. For a headcount, match those accounts to an authoritative person identifier and report non-human and unresolved accounts separately. To find out when access changed, check role history in `sys_audit_role`. With Role Management V2, verify that role auditing was enabled for the period under review. <a href="#ref-320">[320]</a> <a href="#ref-338">[338]</a>
 - **Roles held by inactive users.** A role grant on a disabled account is a leaver-process finding and a reactivation risk.
 - **Powerful platform roles.** Roles that grant broad REST or scripting access, impersonation, or administration of security, scripting or users, including the special administrative roles such as `business_rule_admin`, `script_include_admin` and `ui_action_admin`. Include `flow_designer`: ServiceNow warns that a direct grant is effectively equivalent to `admin` because flows can run as the privileged System User (Chapter 18). Review `flow_designer_scripting` (inline scripting for users who have `flow_designer` or `action_designer`) and `action_designer` (action design, including script steps, with access to actions across application scopes) separately. Include `flow_admin`, which contains all three roles and additional Workflow Studio privileges. <a href="#ref-05">[5]</a> <a href="#ref-06">[6]</a> <a href="#ref-07">[7]</a> Know which ones your instance treats as high-privilege and who holds them, directly or through containment (see *Escalation through the role tree*, below). <a href="#ref-37">[37]</a> <a href="#ref-147">[147]</a>
 - **Internal vs external separation.** The **Explicit Roles** plugin separates internal users (`snc_internal`) from external ones (`snc_external`). Where enabled, the platform assigns the internal role at first login to eligible users, and it cannot contain other roles. Verify effective roles as well as manual grants, and confirm external users are genuinely external. <a href="#ref-316">[316]</a>
@@ -1704,15 +1698,17 @@ The ability to **impersonate** another user is powerful: it lets an administrato
 
 Start with `admin` and `security_admin` and ask who holds them. Then take an everyday role such as `itil` or one of your own fulfiller or approver roles and follow the roles it contains. A role added "just for this project" years ago can still give the whole service desk a privilege that never appears among its direct grants. <a href="#ref-38">[38]</a>
 
-The contained roles worth flagging are the ones that let a user **write code or change access**. ServiceNow ships a set of narrow, special administrative roles for exactly this kind of work, so that an admin role is not needed for every task. Several of them are code-writing roles in disguise; others confer powerful configuration or execution privileges without necessarily granting direct script editing:
+Look for contained roles that let a user **write code or change access**. ServiceNow provides special administrative roles so that routine maintenance need not require full `admin` rights. Use the table to identify candidates for review. <a href="#ref-37">[37]</a>
 
-| Role (confirm names on your release) | What it lets the holder do | Why it matters |
+Can the holder actually change the script field? Where the *Scripting Governance Tool* governs its data type, even an administrator needs `snc_required_script_writer_permission` and must pass the applicable table and field ACLs. Check which fields are covered, then establish where the code runs and whose privileges it uses. <a href="#ref-31">[31]</a> <a href="#ref-351">[351]</a>
+
+| Role (confirm names on your release) | Capability to check | Why it matters |
 |---|---|---|
-| `business_rule_admin` | Create, change and delete classic Business Rules | A Business Rule is server-side code that runs for whoever triggers it, administrators included |
+| `business_rule_admin` | Create, change and delete classic Business Rules | A rule can run in the context of another user, including an administrator |
 | `script_include_admin` | Create, change and delete Script Includes | Shared server-side code, often called by privileged processes |
 | `client_script_admin` | Create, change and delete Client Scripts | Browser code on every user's form: a route to script injection and data capture |
 | `ui_action_admin` | Create, change and delete UI Actions | Can change browser behaviour, server operations and the conditions that govern an action |
-| `personalize_dictionary` | Change dictionary entries | Dictionary default values and reference qualifiers can contain `javascript:`, which runs on the server |
+| `personalize_dictionary` | Change dictionary entries | Defaults, reference qualifiers and calculations can contain server-side code |
 | `user_admin` | Manage users and groups | Manages user and group assignments, subject to restrictions including admin-role grants |
 | `sn_aia.admin` | Build AI agents and their script tools | Server-side code that can grant roles (Chapter 12) |
 | `action_designer` | Build Workflow Studio actions, including script steps, across application scopes | Reusable code that can run in a privileged execution context (Chapter 18) |
@@ -1720,11 +1716,11 @@ The contained roles worth flagging are the ones that let a user **write code or 
 | `flow_designer_scripting` | Enable inline scripting for users with `flow_designer` or `action_designer` | Script editing is a distinct capability; check delegated scripting permissions too (Chapter 18) |
 | `flow_admin` | Administer Workflow Studio content; contains the three preceding design and scripting roles, among others | Combines privileged flow, action and script design capabilities (Chapter 18) |
 | `sn_nowassist_admin`, `template_editor` | Wire Now Assist quick actions to buttons; edit shared templates | Scripts that run in the session of whoever clicks or applies them (Chapter 12) |
-| `mid_server` | Create ECC queue work for MID Servers | Potential command execution inside your network; belongs only on MID Server service accounts (Chapter 16) |
+| `mid_server` | Create ECC Queue work for MID Servers | Potential command execution inside your network; belongs only on MID Server service accounts (Chapter 16) |
 | `sn_kmf.admin`, `sn_kmf.cryptographic_manager` | Administer Key Management Framework modules, keys and access policies | Changes who can decrypt protected data (Chapter 15) |
-| `security_admin`, `admin` | Edit ACLs; everything | The obvious ones; still worth finding inside unexpected trees |
+| `security_admin`, `admin` | Maintain ACLs with elevated `security_admin`, or administer the instance with `admin` | The obvious ones; still worth finding inside unexpected trees |
 
-An `itil` user who inherits `business_rule_admin` through a forgotten containment is, for practical purposes, close to an administrator: they can write code that the platform runs as other people. Nothing in their direct grants shows it.
+An `itil` user inherits `business_rule_admin` through a forgotten containment. Nothing in their direct grants shows it. If they can also edit the script of a Business Rule that runs when an administrator updates a record, they may be able to put their own code into that administrator's session.
 
 <a id="review-c4"></a>Start with the powerful roles and establish how widely they have been granted. Then start with everyday roles and follow the privileges they inherit. Repeat the exercise for roles granted to groups. Check the group hierarchy separately. A child group can inherit its parent’s roles even though its members do not belong to the parent group. <a href="#ref-339">[339]</a> Ask the owner to explain any unexpected path to a powerful role. See `auditPrivilegedAccess()` in [Appendix C.4](#audit-c4).
 
@@ -1743,13 +1739,13 @@ On ServiceNow, a great deal of configuration is code. The following records can 
 - **ACL scripts** (`sys_security_acl`), **email scripts** (`sys_script_email`) and **transform scripts**.
 - **Scripted REST resources** (Chapter 10), **GraphQL resolvers** (Chapter 11), and **UI Pages and UI Macros**, whose Jelly runs on the server (Chapter 5).
 - **AI agent script tools, Flow Designer action script steps, Now Assist quick actions, and `javascript:` values in shared templates** (Chapter 12). <a href="#ref-05">[5]</a> <a href="#ref-07">[7]</a> <a href="#ref-71">[71]</a> <a href="#ref-84">[84]</a>
-- **MID Server Script Includes, script files and JAR files**, which run on MID Servers inside your network, and anything that inserts work into the ECC queue (Chapter 16).
+- **MID Server Script Includes, script files and JAR files**, which run on MID Servers inside your network, and anything that inserts work into the ECC Queue (Chapter 16).
 
 Code-writing privileges can enable server-side execution, often in privileged contexts, and potentially reveal accessible encrypted secrets. Scope, execution identity and cryptographic module access policies constrain decryption. Treat code-writing permissions as highly privileged and review each execution path.
 
-1. **Through the role tree** (above): an everyday role that contains a code-writing role.
+1. **Through the role tree** (above): an everyday role that contains a maintenance role may give its holder a way to change code. Check the effective field permissions.
 2. **Through a script field on a custom table.** Teams sometimes store small scripts in data: a "routing rule script" or "custom condition" field on a custom table, evaluated later by a Business Rule or scheduled job. If the table's write ACL lets fulfillers edit the row, and the effective field write controls permit it, they may write code that runs with the evaluator's rights. The fix is a field-level write ACL limited to the people who should write code and, better, not storing code in data at all: use conditions, decision tables or plain configuration values instead. <a href="#ref-34">[34]</a> <a href="#ref-14">[14]</a>
-3. **Through `javascript:` in the dictionary.** Default values and reference qualifiers can contain `javascript:` expressions that the server evaluates; calculated fields can also contain server-side calculation scripts. Whoever holds `personalize_dictionary`, or can otherwise write `sys_dictionary`, can place code there. <a href="#ref-162">[162]</a> <a href="#ref-236">[236]</a> <a href="#ref-237">[237]</a>
+3. **Through `javascript:` in the dictionary.** Default values and reference qualifiers can contain `javascript:` expressions that the server evaluates; calculated fields can also contain server-side calculation scripts. For holders of `personalize_dictionary` and anyone else who can update `sys_dictionary`, check which parts of the definition they can change. Verify the controls on each expression field separately. <a href="#ref-162">[162]</a> <a href="#ref-236">[236]</a> <a href="#ref-237">[237]</a>
 4. **Through delegated development.** A developer can have extensive rights in an application without holding `admin`. In *Manage Developers*, check *Allow Scripting* alongside the permitted file types. For example, ServiceNow specifies both *All File Types* and *Allow Scripting* to create advanced Business Rules. Review *Delegated Admin*, which grants all developer permissions, and reconcile the application settings with system-managed roles and application administration. Include *Manage Update Set* too. A retrieved update set can carry code that a commit writes to the instance. <a href="#ref-39">[39]</a> <a href="#ref-40">[40]</a> <a href="#ref-41">[41]</a>
 5. **Through server code that writes on their behalf.** A client-callable Script Include, Scripted REST resource, GraphQL resolver, flow or AI agent tool that updates records with plain `GlideRecord`, taking the table, field or value from the request, does not automatically enforce record or field ACLs. Without independent authorisation and restrictions on the target and fields, a permitted caller may be able to rewrite code (Chapters 9 to 12).
 6. **Through what the code calls.** A UI Action or Business Rule that calls a Script Include, reads a system property or evaluates a script stored in a custom table changes behaviour when any of those change. Whoever can edit them changes what the code does without touching it, so follow each sensitive script's dependencies when you list its writers.
@@ -1761,7 +1757,9 @@ After an upgrade to Zurich, an initial population job adds eligible users to the
 
 An administrator with elevated `security_admin` can use *Manage scripting access* to choose a list of users who should retain access and schedule removal of the other group members. This process also disables automatic assignment. Review the proposed list and test the impact before scheduling removal. The dashboard shows the group's membership and other roles and groups that contain the scripting permission; it also offers an audit-based scan of users who have made changes involving script fields within a selected period. Compare recent activity with the user's responsibilities, including infrequent maintenance work, before deciding whether to retain scripting access. Avoid granting the scripting role through other groups or role containment, because those paths undermine central management. Confirm effective grants, the tool's enabled state and the data-type ACLs on your release. On releases before Zurich, or if the tool is disabled, review the remaining table and field ACLs and other applicable controls that govern script editing. <a href="#ref-32">[32]</a> <a href="#ref-33">[33]</a> <a href="#ref-36">[36]</a> In *System Security > Scripting Governance Tool*, reconcile the member count with the group record and check its manager. Confirm the effective values of `glide.security.scripting_governance.enabled` and `glide.security.scripting_role.auto_provisioning` against the dashboard and the release documentation. <a href="#ref-346">[346]</a> <a href="#ref-351">[351]</a>
 
-<a id="review-c5"></a>Compare the people authorised to write code with those who can change script fields, defaults or reference qualifiers. Include delegated developers in that comparison. See `auditExecutableFields()` in [Appendix C.5](#audit-c5).
+<a id="review-c5"></a>Compare the people authorised to write code with those who can change script fields, defaults, reference qualifiers or calculations. Include delegated developers in that comparison. See `auditExecutableFields()` in [Appendix C.5](#audit-c5).
+
+In the dictionary list, filter on *Calculated* is *true*. A perfectly ordinary string field may get its value from a script. Inspect *Calculation Type* and *Calculation*, distinguish scripts from formulas and check who can change the definition, even if nobody can edit the result on a form. <a href="#ref-237">[237]</a> <a href="#ref-351">[351]</a>
 
 ### The identity lifecycle, beyond roles
 
@@ -1786,7 +1784,7 @@ A Harborline review identified 2,300 direct role grants (`inherited = false`), 4
 5. **Check internal/external separation.** Confirm the Explicit Roles plugin's posture and that external users are external.
 6. **Measure the leaver gap.** Disable a test user in the identity provider and measure how long until the ServiceNow account is inactive and new access, an existing browser session and existing API tokens are refused. Test token renewal separately, as applicable.
 7. **Follow the roles that everyday users inherit.** Use [Appendix C.4](#audit-c4) to trace the roles contained in `itil`, your own everyday roles and each role assigned to a group. Every code-writing or access-changing role it finds inside an everyday role needs an owner's explanation.
-8. **Test script-field access.** In a clone, distinguish creating a Business Rule, editing your own test record and editing a dedicated record created by someone else. Include UI Actions and the custom fields flagged in the review. Choose a reversible, inert change appropriate to each field's format. Record the account, session, operation, record, field and independently verified value. Use a separate login where impersonation could affect the result. A saved edit proves that particular write. Establish separately whether the field executes and under whose identity. See [Appendix B.7](#probe-b7) for the API test and cleanup. Review Conditional Script Writer group membership, automatic assignment and who manages the group. <a href="#ref-42">[42]</a> <a href="#ref-351">[351]</a>
+8. **Test script-field access.** In a clone, distinguish creating a Business Rule, editing your own test record and editing a dedicated record created by someone else. Include UI Actions and the custom fields flagged in the review. Test access to a calculation definition separately from access to its result. Choose a reversible, inert change appropriate to each field's format. Record the account, session, operation, record, field and independently verified value. Use a separate login where impersonation could affect the result. A saved edit proves that particular write. Establish separately whether the field executes and under whose identity. See [Appendix B.7](#probe-b7) for the API test and cleanup. Review Conditional Script Writer group membership, automatic assignment and who manages the group. <a href="#ref-42">[42]</a> <a href="#ref-351">[351]</a>
 
 The assignment figures in [Appendix C.4](#audit-c4) count records. The separate active account figure counts each user once per role. One person may have several accounts or hold several roles. Check actual use separately and coordinate the leaver test with the identity team.
 
@@ -1810,7 +1808,7 @@ The assignment figures in [Appendix C.4](#audit-c4) count records. The separate 
 
 "I start from the grants, because role requirements are a major part of many ACL decisions, though some ACLs use other criteria. I count direct grants, inherited=false, and grants on inactive users, both of which should be rare in a group-driven model. I map who holds the powerful roles, admin, security_admin, broad REST and administration roles, and impersonation, and I expand the role trees so I'm reviewing effective access, not names, since roles contain roles. I also check what itil and other everyday roles contain, because the dangerous finding is an everyday role that quietly contains something like business_rule_admin. 
 
-"And I ask who can write code at all: script fields on custom tables, javascript: in the dictionary, and on Zurich or later, who effectively holds the script-writer role, including via the Conditional Script Writer group. 
+"And I ask who can write code at all: script fields on custom tables, scripted defaults, qualifiers and calculations in the dictionary, and on Zurich or later, who effectively holds the script-writer role, including via the Conditional Script Writer group. 
 
 "I confirm security_admin is elevated and that elevations are logged and alerted, test that by elevating as a test admin, check the Explicit Roles separation of internal and external users, and measure the leaver gap by disabling a test user in the IdP. The fixes are roles to groups fed by the IdP, narrow custom roles, no everyday admin, and a standing report instead of an annual spreadsheet."
 :::
@@ -1978,7 +1976,7 @@ What to check:
 - **Verify that sensitive tables are audited:** role grants (`sys_user_has_role`), group membership (`sys_user_grmember`), ACLs (`sys_security_acl`), properties (`sys_properties`), and your own sensitive custom tables.
 - **Nobody has quietly switched auditing off:** `no_audit` and `no_audit_delete` attributes added locally to sensitive tables or fields, and the two deletion-audit properties.
 - **Who can change the switches,** which means who can change dictionary attributes and properties, and **who can delete audit and log records.** Both belong on the powerful-roles list.
-- **Logs leave the instance.** Exporting audit and system logs to your security tooling (for example through ServiceNow's Log Export Service) means a deletion on the instance does not erase the evidence. <a href="#ref-50">[50]</a>
+- **Logs leave the instance.** Exporting audit and system logs to your security tooling (for example through ServiceNow's Log Export Service) protects the evidence already retained independently when someone deletes the local records. Check for gaps between the last successful export and the deletion. <a href="#ref-50">[50]</a>
 
 **Review the audit settings in two lists.** In System Properties (`sys_properties`), filter *Name* to `glide.db.audit.ignore.delete` and `glide.ui.audit_deleted_tables` using *is one of*. Record the values you find. ServiceNow normally omits `glide.db.audit.ignore.delete` from the list and applies built-in exclusions. Creating the property replaces those defaults. Check the exclusions for your release and assess the impact before setting a value. <a href="#ref-48">[48]</a>
 
@@ -2007,11 +2005,11 @@ The Security Center checks these settings (*Require XMLdoc2 entity validation wi
 
 Verify the actual parser used by each integration, including streaming parsers, and restrict outbound network access independently of the parser allow-list.
 
-**Test:** in a clone, send each custom endpoint that accepts XML a document declaring an external entity that points at a URL you control, and see whether your server receives a request. A request means entities are being resolved. Never use a payload that reads files, and never run entity-expansion tests against production: they are denial-of-service tests.
+**Test:** in a clone, send each custom endpoint that accepts XML a document declaring an external entity that points at a URL you control, and see whether your server receives a request. A callback shows that something contacted the destination. Correlate it with the test and the parser, proxy and destination logs. A scanner or downstream service may have followed the URL. Distinguish a confirmed retrieval by the parser from an attempted request, a confirmed block or an inconclusive result. Silence alone cannot establish a block. <a href="#ref-52">[52]</a> <a href="#ref-53">[53]</a> <a href="#ref-54">[54]</a> Never use a payload that reads files, and never run entity-expansion tests against production: they are denial-of-service tests.
 
 ### When logs leave the instance: the SIEM side
 
-Exporting logs to a security information and event management (SIEM) system is the right answer to "what if someone deletes the evidence?". ServiceNow's **Log Export Service** (LES) streams system logs, audit tables and node logs in near real time, and an activated LES configures `syslog` and `sys_audit` as default sources. But the export is itself configuration, with four risks of its own: <a href="#ref-50">[50]</a> <a href="#ref-51">[51]</a>
+Exporting logs to a security information and event management (SIEM) system is the right answer to "what if someone deletes the evidence?". ServiceNow's **Log Export Service** (LES) streams system logs, audit tables and node logs in near real time. From LES version 3.5.0 (June 2026), activation configures `syslog` and `sys_audit` as default sources. Earlier installations required manual configuration. Check the active sources after an upgrade too. The export itself has four risks. <a href="#ref-50">[50]</a> <a href="#ref-51">[51]</a> <a href="#ref-363">[363]</a>
 
 - **The SIEM can become a second copy of sensitive data.** Audit records can contain old and new values for salaries, HR notes and security case updates. Depending on the log sources you forward, the SIEM may also receive diagnostic output from audit scripts, including those run in a clone. Decide which sources and fields to forward. Agree with the SIEM owners who can search the data and how long to keep it.
 - **Whoever controls the export controls what the security team sees.** Log source configurations decide what is forwarded, and filters on them can quietly drop events. Changes to them should alert, and the roles that can make them belong on the powerful-roles list. The connection itself uses certificates or credentials (an LES consumer certificate, a MID Server for one connection option, or an integration account for pull-based tools), which belong in the inventory in Chapter 15 and, for the MID option, Chapter 16. <a href="#ref-50">[50]</a> <a href="#ref-51">[51]</a>
@@ -2028,11 +2026,11 @@ A Harborline developer turned off an output-escaping property to make a dashboar
 
 1. **Confirm the key settings.** Default deny, High Security Settings, the Security Center score and the individual settings behind it, escaping and CSP, session/lockout/MFA, public/guest behaviour, IP restrictions. Record the current effective value of each and whether it matches policy, including AJAXGlideRecord, sandbox, AJAXEvaluate and guarded-script enablement and phase where supported. Inventory affected callers and validate positive and negative cases in sub-production before adopting changes.
 2. **Check who can write properties.** Confirm ordinary roles cannot, and that `sys_properties` changes are audited.
-3. **Confirm alerting on security properties.** Change a non-security test property in a clone and confirm the audit captured it; agree which properties alert.
+3. **Test auditing and alerting separately.** Change a harmless test property in an approved clone and find the audit entry. Agree which security properties should trigger an alert. Use a harmless event covered by the intended rule, confirm that the rule fired and verify receipt at the intended destination. If all you checked was the audit entry, record alerting and delivery as untested. <a href="#ref-48">[48]</a> <a href="#ref-362">[362]</a>
 4. **Run Instance Scan's security checks** and add custom checks for the properties you care about.
 5. **Test the side door** and **the audit switches** as described above: a local login for an SSO user in a clone, and an import-set change to an audited table.
-6. **Check XML hardening:** confirm the entity allow-list or disabled entity resolution, and probe each custom XML endpoint in a clone with an external entity pointing at a URL you control.
-7. **Review the log export:** which sources and fields go to the SIEM, who can change log source configurations, whether changes alert, and who can search the SIEM.
+6. **Check XML hardening:** confirm the entity allow-list or disabled entity resolution, and probe each custom XML endpoint in a clone with an external entity pointing at a URL you control. Correlate any callback with the component that made the request.
+7. **Review the log export:** which sources and fields go to the SIEM, who can change log source configurations, whether changes alert, and who can search the SIEM. Verify the active filters and trace a known event from each source to an independently retained copy.
 8. **Record** each setting not matching policy, and each property too broadly writable, as a finding.
 
 ### Common mistakes
@@ -2183,7 +2181,7 @@ The fix rotated the key at the vendor, stored the new one in a credential record
 ### How to test it
 
 1. **Map the KMF.** List cryptographic modules, their specifications (algorithm and key length), their keys' lifecycle states and their MAPs. The module access policy visualisation shows a module's policies on one page.
-2. **Prove decryption access.** For each encrypted field, read it as a low-privilege test account that can read the record, through the form, the list, the Table API and a script in an unrelated scope. Expect ciphertext, a masked or omitted value, or a refusal, never plaintext. Then confirm an account that should decrypt can. Use separate, authenticated test-account sessions for both controls, review the role-based MAPs' *Impersonation* settings, and test separately whether impersonation permits decryption as intended. <a href="#ref-10">[10]</a> Finally, look for **copies**: Business Rules, notifications, reports and exports that move the plaintext elsewhere. <a href="#ref-171">[171]</a> <a href="#ref-221">[221]</a>
+2. **Prove decryption access.** Choose two accounts with comparable read access to the same test record and field. Under the applicable module access policies (MAPs), explicitly permit one to decrypt and exclude the other. Record the expected result for the form, list, Table API and each script scope, including an unrelated scope. On each path, first confirm that an authorised account in a permitted context sees the known plaintext. If that fails, investigate before crediting encryption for a negative result. Where the scope itself is excluded, use a permitted scope as the comparison. For an excluded account or context, expect ciphertext, a masked or omitted value, or a refusal, never plaintext. Use separate, authenticated test-account sessions for both controls, review the role-based MAPs' *Impersonation* settings, and test separately whether impersonation permits decryption as intended. <a href="#ref-10">[10]</a> <a href="#ref-61">[61]</a> Finally, look for **copies**: Business Rules, notifications, reports and exports that move the plaintext elsewhere. <a href="#ref-171">[171]</a> <a href="#ref-221">[221]</a>
 3. **Check who administers keys.** Add the KMF roles to the role-tree walk (Chapter 13).
 4. **Begin your inventory of certificates and keys** with the two lists below. Check type, expiry and effective notification recipients. Read the algorithm and key size from the certificate itself. Include external key stores, MID Servers and connected systems where applicable. Mark every RSA and elliptic-curve key as a post-quantum item with an owner.
 5. **Look for weakened validation** on outbound REST and SOAP integrations: hostname verification or certificate validation turned off.
@@ -2234,10 +2232,10 @@ The certificate record does not reliably show algorithm and key size, so read th
 - **Physical angle.** Badge, visitor and building-management integrations depend on certificates and API keys like any other integration, and many vendors in that market move slowly on algorithms. Put those keys on the inventory first, name an owner in facilities, and make sure an expiry never leads someone to disable validation on the system that opens doors.
 :::
 
-## 16. MID Servers, the ECC queue and listeners
+## 16. MID Servers, the ECC Queue and listeners
 
 ::: {.terms}
-**Acronyms in this chapter.** **MID:** Management, Instrumentation and Discovery (MID Server). **ECC:** External Communication Channel (the ECC queue). **AMB:** Asynchronous Message Bus. **SNMP:** Simple Network Management Protocol. **USM:** User-based Security Model, an SNMPv3 security model supporting authentication and privacy. **EIF:** Event Integration Facility, an event format. **WMI:** Windows Management Instrumentation. **TLS / mTLS:** Transport Layer Security / mutual TLS. **API:** application programming interface. **VLAN:** virtual local area network. **OS:** operating system. **ACL:** access control list, ServiceNow's record- and field-level permission rules. **HTTP:** Hypertext Transfer Protocol. **HTTPS:** Hypertext Transfer Protocol Secure (HTTP over TLS). **HVAC:** heating, ventilation and air conditioning. **JAR:** Java archive. **REST:** representational state transfer. **SSH:** Secure Shell. **UDP:** User Datagram Protocol. **UI:** user interface.
+**Acronyms in this chapter.** **MID:** Management, Instrumentation and Discovery (MID Server). **ECC:** External Communication Channel (the ECC Queue). **AMB:** Asynchronous Message Bus. **SNMP:** Simple Network Management Protocol. **USM:** User-based Security Model, an SNMPv3 security model supporting authentication and privacy. **EIF:** Event Integration Facility, an event format. **WMI:** Windows Management Instrumentation. **TLS / mTLS:** Transport Layer Security / mutual TLS. **IPKI:** Instance PKI (public key infrastructure). **JWT:** JSON Web Token. **API:** application programming interface. **VLAN:** virtual local area network. **OS:** operating system. **ACL:** access control list, ServiceNow's record- and field-level permission rules. **HTTP:** Hypertext Transfer Protocol. **HTTPS:** Hypertext Transfer Protocol Secure (HTTP over TLS). **HVAC:** heating, ventilation and air conditioning. **JAR:** Java archive. **REST:** representational state transfer. **SSH:** Secure Shell. **UDP:** User Datagram Protocol. **UI:** user interface.
 :::
 
 ::: {.question}
@@ -2248,24 +2246,24 @@ The certificate record does not reliably show algorithm and key size, so read th
 
 A **MID Server** is a Java application you install on a host inside your network. It is how the instance reaches things it cannot reach from the cloud: Discovery, Service Mapping, Orchestration and IntegrationHub steps, file and database imports, and event collection.
 
-Its best-known security property is real. The MID Server **makes only outbound connections** to the instance, over HTTPS, so no firewall port has to open from the cloud into your data centre. The instance never connects in. Instead, it writes work into the **ECC queue** (`ecc_queue`) as *output* records addressed to a MID Server; the MID Server is notified (through AMB) or polls, checks the message and, for work it accepts, returns results as *input* records.
+Its best-known security property is real. The MID Server **makes only outbound connections** to the instance, over HTTPS, so no firewall port has to open from the cloud into your data centre. The instance never connects in. Instead, it writes work into the **ECC Queue** (`ecc_queue`) as *output* records addressed to a MID Server; the MID Server is notified (through AMB) or polls, checks the message and, for work it accepts, returns results as *input* records.
 
 The outbound connection design removes the need for inbound connections from the instance, but the MID Server still represents a trust boundary between the instance and your internal network. The MID Server holds two things an attacker wants: **network reach** inside your perimeter, and **access to credentials** for Discovery and integrations. Some may be synchronised from the instance and others retrieved from an external vault. <a href="#ref-68">[68]</a> Security researchers have put the consequence plainly: given ServiceNow's design, administrator access on an instance can lead to command execution on the MID Server. So there are two directions to review:
 
 | Direction | The door | The question |
 |---|---|---|
-| **From the instance** | ECC queue records, and code the instance ships to the MID Server | Who can make the MID Server run something? |
+| **From the instance** | ECC Queue records, and code the instance ships to the MID Server | Who can make the MID Server run something? |
 | **From the network** | Listeners added by MID Server extensions, and the host itself | Who can talk to the MID Server, or its host, directly? |
 
 ### Door 1: when a queue message becomes a command
 
-An ECC queue output record is a message addressed to an external agent. For a MID Server, the **agent** identifies the destination, the **topic** selects the kind of work and the **payload** supplies the parameters. Topics cover commands, PowerShell and JavaScript probes, HTTP requests and file transfers, among others. Even an addressed message needs an available handler and must pass the applicable validation, filtering and signing checks. Accepted work can run with the MID Server's rights and use a separate credential on the target. ServiceNow cautions that **the MID Server does not implement a full JavaScript sandbox.** <a href="#ref-224">[224]</a> <a href="#ref-95">[95]</a> <a href="#ref-113">[113]</a>
+An ECC Queue output record is a message addressed to an external agent. For a MID Server, the **agent** identifies the destination, the **topic** selects the kind of work and the **payload** supplies the parameters. Topics cover commands, PowerShell and JavaScript probes, HTTP requests and file transfers, among others. Even an addressed message needs an available handler and must pass the applicable validation, filtering and signing checks. Accepted work can run with the MID Server's rights and use a separate credential on the target. ServiceNow cautions that **the MID Server does not implement a full JavaScript sandbox.** <a href="#ref-224">[224]</a> <a href="#ref-95">[95]</a> <a href="#ref-113">[113]</a>
 
-ServiceNow lists `admin` and `mid_server` as the roles needed to create ECC queue messages. So the review questions are about everything that might widen that:
+In its instructions for managing ECC Queue content, ServiceNow lists the required roles as "`admin`, `mid_server`". Review the effective ACLs on your instance to establish which accounts can create or modify queue records. <a href="#ref-95">[95]</a>
 
 - **ACLs on `ecc_queue`.** Any create or write ACL that grants a broader role, added for a project, may be a route to command execution inside your network.
-- **The `mid_server` role on people.** It belongs only on MID Server service accounts. On a human account, or inside an everyday role's tree (Chapter 13), it is a code-execution role.
-- **Custom code that writes to the queue.** This is the common finding. A UI Action, Script Include, Scripted REST resource or flow that inserts ECC queue records on a user's behalf, with plain `GlideRecord`, may let the user request work beyond their own permissions if the code omits authorisation checks. If it builds the payload by joining strings with values from a form or a request, it is also a **command-injection** door: a value such as `server01 & whoami` becomes part of the command.
+- **The `mid_server` role on people.** Treat it as a highly privileged service role. Work submitted through the ECC Queue can lead to code execution if the addressed MID Server accepts it and a handler runs it. Investigate grants to human accounts, including those hidden inside an everyday role's tree (Chapter 13), and remove inappropriate grants. Reserve the role for MID Server service accounts. <a href="#ref-95">[95]</a> <a href="#ref-97">[97]</a>
+- **Custom code that writes to the queue.** This is the common finding. A UI Action, Script Include, Scripted REST resource or flow that inserts ECC Queue records on a user's behalf, with plain `GlideRecord`, may let the user request work beyond their own permissions if the code omits authorisation checks. If it builds the payload by joining strings with values from a form or a request, it is also a **command-injection** door: a value such as `server01 & whoami` becomes part of the command.
 - **Flows and actions that run on the MID Server.** IntegrationHub steps such as PowerShell and SSH run through the MID Server. Include the people who can build and publish those actions in your code review. Check where commands run and which connections and credentials the action can use.
 
 ### Door 2: code the instance ships to the MID Server
@@ -2280,18 +2278,24 @@ Whoever can write these records can place code on every MID Server that synchron
 
 Two newer protections help, and both need deliberate configuration:
 
-- **Credential access protection** lets only digitally signed MID Server Script Includes use the restricted Java packages that retrieve credentials. ServiceNow documents that it runs in **audit mode by default** and protects Discovery credentials, not all script execution. Review what audit mode reports, then plan to enforce. <a href="#ref-95">[95]</a>
+- **Credential access protection**, when enforced, lets only digitally signed MID Server Script Includes use the restricted Java packages that retrieve credentials. ServiceNow documents that it runs in **audit mode by default** and protects Discovery credentials, not all script execution. Review what audit mode reports, plan the move to enforcement and verify that it took effect. <a href="#ref-95">[95]</a>
 - **An ECC "firewall"** is an opt-in rule set on the MID Server (configured in its `boot-config.yaml`). Messages that match no rule are **accepted by default** unless code signing is enabled, which adds signature verification. An opt-in control that accepts by default protects nothing until you configure it. <a href="#ref-95">[95]</a>
 
 ### Door 3: the MID Server's identity
 
-The MID Server authenticates to the instance as a user, and the instance trusts what that user sends back. Three checks:
+Which user is the MID Server acting as when it talks to the instance? The answer depends on how it authenticates. ServiceNow supports three methods. <a href="#ref-371">[371]</a>
 
-- **Prefer one user per MID Server, particularly with basic authentication,** holding `mid_server` and nothing broader, set so it cannot log in to the interface (ServiceNow's hardening guidance recommends a unique user for each MID Server, for auditability and least privilege). A shared MID user means one stolen password speaks for every MID Server. <a href="#ref-97">[97]</a> <a href="#ref-112">[112]</a>
+- **Basic authentication** uses a username and password.
+- **Mutual TLS (mTLS)** uses a client certificate mapped to a ServiceNow user. <a href="#ref-98">[98]</a>
+- **Instance PKI (IPKI)** uses a certificate issued by the instance to identify the MID Server. The MID Server signs a JSON Web Token (JWT) with the corresponding private key. The instance identifies the acting user from the token's `sub` claim and evaluates the IPKI authorisation policy for that user. <a href="#ref-372">[372]</a>
 
-Certificate-based IPKI enrolment may initially use the documented default identity (mid_server_default, introduced in Zurich Patch 11); verify the actual certificate-to-user mapping and authorisation rather than assuming every MID uses an individually provisioned basic-authentication account.
-- **Protect the credential on the host.** For basic authentication to the instance, the default provider stores the MID Server's user name and encrypted password in `config.xml`. A vault or custom provider can protect the login instead. Restrict access to the file and provider configuration, and monitor access in the OS logs. Better, use **MID Server mutual authentication**, which replaces the user name and password with a client certificate mapped to the MID user. <a href="#ref-98">[98]</a> <a href="#ref-100">[100]</a>
-- **Treat validation as an approval.** A newly installed MID Server must be **validated** on the instance before it receives work. Someone with stolen MID credentials can install a MID Server of their own; if it is validated, it receives jobs and the credentials they need. MID Servers configured for mutual authentication use the certificate-based enrolment and rotation procedure rather than the ordinary Validate or Rekey UI Actions. Monitor every new registration and applicable approval, and have a named person approve each one. <a href="#ref-98">[98]</a> <a href="#ref-224">[224]</a>
+From Zurich Patch 11, the IPKI feature installs `mid_server_default`, the default account for new MID Servers configured through the command-line interface. You can override that choice during enrolment. Verify which identity each MID Server actually uses. <a href="#ref-97">[97]</a>
+
+Three checks follow from that distinction.
+
+- **Prefer one user per MID Server, particularly with basic authentication.** Give the account `mid_server` and only the additional privileges it needs. Restrict it to web service access. A single shared password puts every MID Server using it at risk. ServiceNow recommends unique accounts for auditability and least privilege. <a href="#ref-97">[97]</a> <a href="#ref-112">[112]</a>
+- **Protect the credential on the host.** For basic authentication, the default provider stores the username and encrypted password in `config.xml`. A vault or custom provider can protect the login instead. Restrict access to the file and provider configuration, and monitor access in the OS logs. Where possible, use certificate-based authentication and protect the private key. <a href="#ref-98">[98]</a> <a href="#ref-100">[100]</a> <a href="#ref-371">[371]</a>
+- **Treat validation as an approval.** For basic authentication, validate a newly installed MID Server before it performs automation tasks. Someone with stolen MID credentials could register another MID Server. Approving it could give it access to jobs and the credentials they need. For certificate-based authentication, review enrolment, approval, renewal and revocation. With mTLS, the ordinary *Validate* and *Rekey* UI Actions are unavailable. Monitor every new registration and name the person responsible for approving it. <a href="#ref-98">[98]</a> <a href="#ref-224">[224]</a> <a href="#ref-371">[371]</a> <a href="#ref-372">[372]</a>
 
 ### Door 4: the listeners that MID Server extensions add
 
@@ -2321,13 +2325,15 @@ The risk from a listener is **spoofing**. Anyone who can reach an unauthenticate
 
 The MID Server host is a privileged server inside your network: it can reach Discovery and integration targets and may use both synchronised and externally resolved credentials. ServiceNow's own hardening guidance includes running the MID Server in a **container**, OS-level controls such as seccomp or AppArmor on Linux, and **network controls that limit its outbound access** to what its work requires. It also names two specific risks: HTTP probes being used for **server-side request forgery** (restrict their destinations with a default-deny host firewall or an allow-list), and injection into WMI commands (limit WMI permissions and use host firewall rules). <a href="#ref-95">[95]</a> <a href="#ref-96">[96]</a>
 
-Also review certificate validation and credential scope. **Certificate check policies** decide whether the MID Server validates TLS certificates, hostnames and revocation on its own outbound connections; they should be on. And **credentials should be scoped**: credential aliases and ordering decide which credentials a MID Server tries against which targets, and a MID Server that holds domain-administrator credentials for every zone is a single point of total compromise. Prefer one MID Server (or cluster) per network zone, each with only that zone's credentials. <a href="#ref-99">[99]</a> <a href="#ref-66">[66]</a> <a href="#ref-223">[223]</a>
+Also review certificate validation and credential scope. **Certificate check policies** decide whether the MID Server validates TLS certificates, hostnames and revocation on its own outbound connections. Enable those checks and verify what each host actually uses. In `config.xml`, check the bootstrap settings for the instance connection and `mid.ssl.use.instance.security.policy`. ServiceNow documents a default of `false`, which leaves the bootstrap settings in place. A value of `false` does not switch off certificate validation. With `true`, verify that the instance policy has synchronised and replaced the bootstrap settings. Check the effective policy and any overrides for each destination separately. <a href="#ref-99">[99]</a>
+
+**Credentials should be scoped.** Credential aliases and ordering decide which credentials a MID Server tries against which targets, and a MID Server that holds domain-administrator credentials for every zone is a single point of total compromise. Prefer one MID Server (or cluster) per network zone, each with only that zone's credentials. <a href="#ref-66">[66]</a> <a href="#ref-223">[223]</a>
 
 ### Example: the print-server button
 
-Harborline's service desk had a UI Action, *Restart print spooler*, on incidents in the printing category. It inserted a `Command` record into the ECC queue with plain `GlideRecord`, building the command line by joining a fixed restart command to the print server's name from a field on the incident. The button was visible to the fulfiller testing the form.
+Harborline's service desk had a UI Action, *Restart print spooler*, on incidents in the printing category. It inserted a `Command` record into the ECC Queue with plain `GlideRecord`, building the command line by joining a fixed restart command to the print server's name from a field on the incident. The button was visible to the fulfiller testing the form.
 
-In a clone, with a test MID Server pointed at a test host, a tester with the `itil` role put `printsrv-test & echo rtd-test` in the server field and pressed the button. The ECC queue input record came back containing `rtd-test`. That could have been an echo of the request. The team checked the process audit trail on the test MID host. It showed the command interpreter running the extra command under the MID Server service account at the time of the request. That confirmed execution for this test account and this action. The team still had to check which other accounts could invoke it.
+In a clone, with a test MID Server pointed at a test host, a tester with the `itil` role put `printsrv-test & echo rtd-test` in the server field and pressed the button. The ECC Queue input record came back containing `rtd-test`. That could have been an echo of the request. The team checked the process audit trail on the test MID host. It showed the command interpreter running the extra command under the MID Server service account at the time of the request. That confirmed execution for this test account and this action. The team still had to check which other accounts could invoke it.
 
 The same review found the MID Server's SNMP trap listener, on SNMPv2c, reachable from every VLAN on the campus, including the visitor Wi-Fi in the hospital lobbies. An event rule turned a particular trap into a priority-2 incident and started a remediation flow.
 
@@ -2335,16 +2341,22 @@ The fixes: the UI Action was replaced by a flow that looked the print server up 
 
 ### How to test it
 
-1. **Inventory MID Servers and their accounts.** Check status, validation and user configuration on the *MID Server dashboard*. Compare the configured usernames with [Appendix C.7](#audit-c7). Verify that each account is restricted to web service access and investigate every role beyond `mid_server`, including inherited roles. <a href="#ref-97">[97]</a> <a href="#ref-112">[112]</a> <a href="#ref-224">[224]</a> <a href="#ref-349">[349]</a>
-2. **Test queue creation separately from execution.** In a clone, use each low-privilege test account to request an `ecc_queue` output record through the Table API. Use an inert payload and a confirmed nonexistent agent such as `mid.server.rtd-test-nonexistent`. Verify the saved record independently. A successful insert proves that this account created this record with these values. A real destination may have additional checks, and even a test insert can trigger instance-side processing. Check for side effects and remove the test record.
-3. **Find custom code that writes to the queue.** Follow references to `ecc_queue` in *Code Search* or the optional search in the audit. Confirm which references lead to writes, then test each path the way the Harborline tester did: in a clone, with a test MID Server and target, using a harmless marker such as `echo rtd-test`. Confirm any execution, host and identity independently. Choose a test that leaves the target unchanged.
-4. **Check the code that ships to MID Servers:** who can write MID Server Script Includes, script files and JARs, whether credential access protection is in audit or enforcement mode, and whether the ECC firewall or code signing is configured. List the Script Includes (`ecc_agent_script_include`), script files (`ecc_agent_script_file`) and JARs (`ecc_agent_jar`) separately. Use the list totals as a baseline and review additions and replacements. <a href="#ref-109">[109]</a> <a href="#ref-110">[110]</a>
-5. **Map the listeners.** Where available, list extension contexts (`ecc_agent_ext_context`) with their type and status. Establish which extensions run, on which MID Servers and ports, with which protocol-appropriate authentication and confidentiality settings (such as TLS for applicable web listeners and SNMPv3 authentication and privacy for traps). Then, with the network team, confirm from networks that should not reach them (visitor and guest networks, user VLANs) that the ports are closed. A port check is enough; do not send events.
-6. **Test spoofing in a test environment only:** send one clearly labelled test event to a test listener from an unauthorised source, and see whether it is accepted and what automation it triggers. Point any remediation at test targets.
-7. **Check the host:** OS hardening, access to `config.xml`, outbound restrictions, certificate check policies, and which credentials the MID Server can use.
-8. **Record** each finding, and confirm security operations would see a new MID Server registration, a validation, an unusual ECC queue topic and a burst of events.
+<a id="review-c7"></a>**Review the queue ACLs.** In *System Security > Access Control (ACL)*, filter for active record ACLs with *Operation* set to either *create* or *write*. Run the filter twice. First, select *Name*, choose *is* and enter `ecc_queue` to find the table ACLs. Then change the operator to *starts with* and enter `ecc_queue.` (including the final dot) to find the field ACLs. Open each rule and check the *Requires role* related list, decision type, conditions, script and security attributes. An empty role list alone does not establish access. Include inherited and wildcard rules when you assess effective access (Chapter 6). <a href="#ref-239">[239]</a> <a href="#ref-361">[361]</a> <a href="#ref-14">[14]</a> <a href="#ref-15">[15]</a>
 
-<a id="review-c7"></a>Match each MID Server to its account, then review the queue permissions and the code that uses them. A script that mentions the queue may only read it. See `auditMIDServers()` in [Appendix C.7](#audit-c7).
+**Follow the code.** In ServiceNow Studio, use *Code Search* to look for `ecc_queue` across applications. Include platform and custom code. Administrators can extend coverage through additional search groups. Check which group is in use and whether it covers Script Includes, Business Rules and UI Actions. If a source is missing, filter its list for records where *Script* contains `ecc_queue`. Check Scripted REST resources (`sys_ws_operation`) separately, filtering `operation_script` for the same text. ServiceNow does not list that table among the default search types. <a href="#ref-345">[345]</a> <a href="#ref-370">[370]</a>
+
+A reference can be a read or even a comment. Follow the calls to find the writes, including those made by a shared helper. In the printer example, what mattered was who could set the destination and what the MID Server did with it.
+
+1. **Inventory MID Servers and their accounts.** Check status, validation and user configuration on the *MID Server dashboard*. Use `auditMIDServers()` in [Appendix C.7](#audit-c7) to reconcile configured usernames and role holders in both directions. For mTLS, verify the certificate-to-user mapping. For IPKI, confirm the acting user and the applicable authorisation policy. <a href="#ref-98">[98]</a> <a href="#ref-372">[372]</a> Check that each account is restricted to web service access. Review additional roles, including inherited ones. Distinguish roles granted automatically through `mid_server` from unrelated privileges that need a business justification. <a href="#ref-97">[97]</a> <a href="#ref-112">[112]</a> <a href="#ref-224">[224]</a> <a href="#ref-349">[349]</a>
+2. **Test queue creation separately from execution.** In a clone, use each low-privilege test account to request an `ecc_queue` output record through the Table API. Use an inert payload and a confirmed nonexistent agent such as `mid.server.rtd-test-nonexistent`. Verify the saved record independently. A successful insert proves that this account created this record with these values. A real destination may have additional checks, and even a test insert can trigger instance-side processing. Check for side effects and remove the test record.
+3. **Check the custom writes you found.** Test each path the way the Harborline tester did: in a clone, with a test MID Server and target, using a harmless marker such as `echo rtd-test`. Confirm any execution, host and identity independently. Choose a test that leaves the target unchanged.
+4. **Check the code that ships to MID Servers:** who can write MID Server Script Includes, script files and JARs, whether credential access protection is in audit or enforcement mode, and whether the ECC firewall or code signing is configured. List the Script Includes (`ecc_agent_script_include`), script files (`ecc_agent_script_file`) and JARs (`ecc_agent_jar`) separately. Use the list totals as a baseline and review additions and replacements. <a href="#ref-109">[109]</a> <a href="#ref-110">[110]</a>
+5. **Map the listeners.** Where available, list extension contexts (`ecc_agent_ext_context`) with their type and status. Establish which extensions run, on which MID Servers and ports, with which protocol-appropriate authentication and confidentiality settings (such as TLS for applicable web listeners and SNMPv3 authentication and privacy for traps). Ask the network team to verify isolation from visitor and guest networks and user VLANs using the network policy, firewall records and evidence at the receiver. A UDP listener can receive an SNMP trap without replying. If silence is all you have, record reachability as inconclusive. Distinguish a closed port from traffic blocked en route. Do not send live events. <a href="#ref-101">[101]</a> <a href="#ref-364">[364]</a> <a href="#ref-365">[365]</a>
+6. **Test spoofing in a test environment only:** send one clearly labelled test event to a test listener from an unauthorised source, and see whether it is accepted and what automation it triggers. Point any remediation at test targets.
+7. **Check the host:** OS hardening, access to `config.xml`, outbound restrictions, bootstrap settings, policy synchronisation and effective certificate checks by destination, and which credentials the MID Server can use.
+8. **Record** each finding, and confirm security operations would see a new MID Server registration, a validation, an unusual ECC Queue topic and a burst of events.
+
+Even a perfect match between MID Servers and their accounts in [Appendix C.7](#audit-c7) tells you nothing about who else can submit work to the queue. Review those permissions separately.
 
 ### Common mistakes
 
@@ -2366,7 +2378,7 @@ The fixes: the UI Action was replaced by a flow that looked the print server up 
 
 "From the network side: extensions add listeners, like the SNMP trap collector and the MID Web Server, so I check which run, whether they enforce protocol-appropriate authentication and confidentiality, such as TLS for web listeners and SNMPv3 authentication and privacy for traps, and whether user or visitor networks can reach them, because spoofed events can drive automation. 
 
-"And then the basics: one user per MID Server, mutual authentication, approval for every validation, hardened hosts, outbound limits, and credentials scoped per zone."
+"And then the basics. I want one user per MID Server, certificate-based authentication where possible, a named approver for each registration, hardened hosts, outbound limits and credentials scoped to each zone."
 :::
 
 ::: {.security}
@@ -2944,7 +2956,7 @@ Building with AI without reopening the doors, a repeatable review, a first 90 da
 ## 23. Building with AI without reopening the doors
 
 ::: {.terms}
-**Acronyms in this chapter.** **AI:** artificial intelligence. **LLM:** large language model. **ATF:** Automated Test Framework, ServiceNow's built-in testing tool. **SDK:** software development kit. **IDE:** integrated development environment. **MCP:** Model Context Protocol. **ACL:** access control list. **npm:** the JavaScript package registry used by the ServiceNow SDK. **API:** application programming interface. **ECC:** External Communication Channel (the ECC queue). **HTML:** Hypertext Markup Language. **REST:** representational state transfer. **UI:** user interface.
+**Acronyms in this chapter.** **AI:** artificial intelligence. **LLM:** large language model. **ATF:** Automated Test Framework, ServiceNow's built-in testing tool. **SDK:** software development kit. **IDE:** integrated development environment. **MCP:** Model Context Protocol. **ACL:** access control list. **npm:** the JavaScript package registry used by the ServiceNow SDK. **API:** application programming interface. **ECC:** External Communication Channel (the ECC Queue). **HTML:** Hypertext Markup Language. **REST:** representational state transfer. **UI:** user interface.
 :::
 
 ::: {.question}
@@ -2967,7 +2979,7 @@ On ServiceNow, the insecure choices are the ones this book has catalogued: plain
 |---|---|---|
 | **1. Brief it** | Security requirements in the request; a reviewed "house rules" file; real context | Insecure defaults chosen because nobody asked for secure ones; invented APIs |
 | **2. Contain it** | A sub-production instance, its own identity, limited permissions, approval before writes | An assistant, or someone steering it, doing damage while it works |
-| **3. Review it independently** | A different model, a fresh context and a checklist, plus a human | Mistakes the author model cannot see in its own work |
+| **3. Review it independently** | A different model, a fresh context and a checklist, plus a human | Mistakes the first model may have missed |
 | **4. Check it with tools that do not guess** | Instance Scan, linters, secret and dependency scanning | Known-bad patterns, leaked secrets, invented or malicious packages |
 | **5. Prove it with tests** | Security tests you write, run as low-privilege users | Code that works for an administrator and leaks for everyone else |
 | **6. Release it like any change** | Source control, peer approval by someone other than the requester, provenance | Unreviewed changes reaching production |
@@ -3037,12 +3049,12 @@ A coding agent that can read your repository, run commands and deploy to an inst
 
 ### Layer 3: review it independently
 
-Independent review helps uncover assumptions that went unchallenged during development. Research presented at NeurIPS 2024 (Panickssery, Bowman and Feng) found that LLM evaluators can recognise their own output and tend to score it higher than equally good output from other sources, a **self-preference bias**. A model asked "is there anything wrong with the code you just wrote?" in the same conversation also carries the same assumptions that produced the bug. <a href="#ref-87">[87]</a>
+Independent review helps uncover assumptions that went unchallenged during development. Research presented at NeurIPS 2024 (Panickssery, Bowman and Feng) found that LLM evaluators can recognise their own output and tend to score it higher than equally good output from other sources, a **self-preference bias**. <a href="#ref-87">[87]</a> A model asked "is there anything wrong with the code you just wrote?" in the same conversation may carry forward the assumptions that produced the bug.
 
-To obtain a genuinely independent second opinion:
+Here is how I ask for a second opinion.
 
-- **Use a different model to review,** or at the very least a fresh session with no memory of how the code was written. Different models have different blind spots; the overlap is smaller than either alone.
-- **Give the reviewer a role and a checklist, not a question.** "Find the security problems in this code against the following checklist, cite the line for each, and say which you are unsure of" works far better than "Does this look OK?". The checklist can be the house rules file plus the "Common mistakes" lists of Chapters 4 to 17.
+- **Use a different reviewer.** A different model may catch errors the first one missed, but both can share blind spots. If you use the same model, start a fresh session without the earlier conversation. That alone cannot guarantee independence. Give the reviewer the requirements and check the findings against independent tests.
+- **Give the reviewer a role and a checklist, not a question.** "Find the security problems in this code against the following checklist, cite the line for each, and say which you are unsure of" gives the reviewer a clearer task than "Does this look OK?". The checklist can be the house rules file plus the "Common mistakes" lists of Chapters 4 to 17.
 - **Ask it to try to break the code,** not to approve it: "How would a user with only the `snc_internal` role misuse this endpoint? What happens if each parameter is missing, empty, very long, another user's `sys_id`, or contains `^NQ`?"
 - **Review with several lenses** where the stakes justify it: security, performance (*Keeping It Fast*), and upgradeability.
 - **Keep a human in the loop.** An AI review is an extra reviewer, not a replacement for one. ServiceNow's own Build Agent documentation tells customers to validate results rigorously and maintain human oversight, especially in critical domains such as healthcare, finance and security. The human reviewer should understand the code well enough to explain it; code nobody can explain should not ship. <a href="#ref-89">[89]</a>
@@ -3072,7 +3084,7 @@ Say explicitly which findings you are unsure about.
 
 Models are probabilistic; some checks should not be. Run deterministic tools over AI-written changes exactly as you would over any change, and more consistently:
 
-- **Instance Scan** with the custom checks this book has suggested (plain `GlideRecord` in reachable code, `setWorkflow(false)` and indirect workflow suppression, `no_escape`, script fields with potentially insufficient effective write controls, hard-coded secrets, code that writes to the ECC queue). <a href="#ref-201">[201]</a>
+- **Instance Scan** with the custom checks this book has suggested (plain `GlideRecord` in reachable code, `setWorkflow(false)` and indirect workflow suppression, `no_escape`, script fields with potentially insufficient effective write controls, hard-coded secrets, code that writes to the ECC Queue). <a href="#ref-201">[201]</a>
 - **A linter** (such as ESLint) for SDK-based applications, and **secret scanning** in source control.
 - **Dependency checks** for applications built with the ServiceNow SDK, which use npm packages. LLMs sometimes name packages that do not exist. A study presented at USENIX Security 2025 (Spracklen and colleagues) found that hallucinated package names averaged at least 5.2% for commercial models and 21.7% for open-source models, and the experiment identified 205,474 distinct hallucinated package names. The error is package hallucination; intentionally registering such names with malicious code is called **slopsquatting**. Confirm every new package exists, is maintained and is the one you meant, commit the lock file, and prefer an approved registry or mirror. <a href="#ref-19">[19]</a>
 
@@ -3139,7 +3151,7 @@ Suppose the agent corrected a spelling mistake in a comment yesterday. The Scrip
 
 "I treat AI-written code as code from a fast new colleague who has never seen our instance: useful, and always reviewed, with the person who asked for it still accountable. First, I brief it well: security requirements in the request and a reviewed house rules file with our non-negotiables, such as GlideRecordSecure or explicit ACL checks for user-facing record access and ACLs on every new table. Privileged operations are reviewed separately. I give it real context about scope, release and roles, and ask for small, planned changes. 
 
-"Second, I contain it: a development instance, its own least-privilege identity, approvals on deployments, and no production data in prompts. Third, an independent review: a different model with a checklist and a brief to find problems, because models favour their own output, plus a human who can explain the code. 
+"Second, I contain it: a development instance, its own least-privilege identity, approvals on deployments, and no production data in prompts. Third, an independent review: a different model with a checklist and a brief to find problems, because a model may favour its own output, plus a human who can explain the code. 
 
 "Fourth, deterministic checks: Instance Scan, linters, secret scanning and dependency checks, since models can invent package names. Fifth, security tests I write myself, run in ATF as low-privilege users, because tests that run as admin pass for code that leaks. And finally the normal release path, with an approver who isn't the requester and a record that AI was involved."
 :::
@@ -3156,7 +3168,7 @@ Suppose the agent corrected a spelling mistake in a comment yesterday. The Scrip
 ## 24. A configuration-security review
 
 ::: {.terms}
-**Acronyms in this chapter.** **ACL:** access control list. **API:** application programming interface. **REST:** representational state transfer. **SIEM:** security information and event management. **STAR:** situation, task, action, result, a structure for interview answers. **IdP:** identity provider. **MIAC:** Machine Identity Access Controls. **CORS:** cross-origin resource sharing. **AES:** Advanced Encryption Standard. **AI:** artificial intelligence. **AJAX:** Asynchronous JavaScript and XML. **BR:** Business Rule. **CLE:** Column Level Encryption. **CRUD:** create, read, update, delete. **CVE:** Common Vulnerabilities and Exposures. **ECC:** External Communication Channel (the ECC queue). **GraphQL:** a query language for APIs, described in Part V and Appendix A. **HR:** human resources. **ID:** identifier. **IDOR:** insecure direct object reference. **JAR:** Java archive. **KMF:** Key Management Framework. **MCP:** Model Context Protocol. **MFA:** multi-factor authentication. **MID:** Management, Instrumentation and Discovery (MID Server). **ML-DSA:** Module-Lattice-Based Digital Signature Algorithm. **ML-KEM:** Module-Lattice-Based Key-Encapsulation Mechanism. **OAuth:** Open Authorization. **RSA:** Rivest-Shamir-Adleman (public-key algorithm). **SI:** Script Include. **SOC:** security operations centre. **SSO:** single sign-on. **TLS:** Transport Layer Security. **UI:** user interface. **URL:** uniform resource locator. **XML:** Extensible Markup Language. **XSS:** cross-site scripting.
+**Acronyms in this chapter.** **ACL:** access control list. **API:** application programming interface. **REST:** representational state transfer. **SIEM:** security information and event management. **STAR:** situation, task, action, result, a structure for interview answers. **IdP:** identity provider. **MIAC:** Machine Identity Access Controls. **CORS:** cross-origin resource sharing. **AES:** Advanced Encryption Standard. **AI:** artificial intelligence. **AJAX:** Asynchronous JavaScript and XML. **BR:** Business Rule. **CLE:** Column Level Encryption. **CRUD:** create, read, update, delete. **CVE:** Common Vulnerabilities and Exposures. **ECC:** External Communication Channel (the ECC Queue). **GraphQL:** a query language for APIs, described in Part V and Appendix A. **HR:** human resources. **ID:** identifier. **IDOR:** insecure direct object reference. **JAR:** Java archive. **KMF:** Key Management Framework. **MCP:** Model Context Protocol. **MFA:** multi-factor authentication. **MID:** Management, Instrumentation and Discovery (MID Server). **ML-DSA:** Module-Lattice-Based Digital Signature Algorithm. **ML-KEM:** Module-Lattice-Based Key-Encapsulation Mechanism. **OAuth:** Open Authorization. **RSA:** Rivest-Shamir-Adleman (public-key algorithm). **SI:** Script Include. **SOC:** security operations centre. **SSO:** single sign-on. **TLS:** Transport Layer Security. **UI:** user interface. **URL:** uniform resource locator. **XML:** Extensible Markup Language. **XSS:** cross-site scripting.
 :::
 
 ::: {.question}
@@ -3184,9 +3196,9 @@ Run these in a cleaned clone with low-privilege test accounts and unauthenticate
 | 9 | GraphQL (11) | Confirm introspection off; post queries by hand as basic user and guest for records/fields you should not get | Only permitted data returns | GraphQL endpoint traffic visible |
 | 10 | AI agents & assistants (12) | As a test account, invoke each data-changing agent through each channel; check for unauthorised disclosure using known markers and trace the source; plant a harmless instruction in an outsider-writable field and have a privileged test user run the agent | Invocation, data and actions stay within the intended authorisation boundary, including any expressly authorised privileged operations; unapproved marker action never happens | AI Guardian detections, unusual agent volumes and agent-driven role or user changes alert |
 | 11 | Roles & elevation (13) | Count direct grants and inactive-user grants; trace the roles contained in everyday roles; as a test fulfiller, check creation and changes to dedicated test records separately, verify each field and use the browser probe (B.7); check Conditional Script Writer membership and auto-assignment; elevate `security_admin` as a test admin outside a change window | Few direct grants; no everyday role contains unintended code-writing or privileged automation design roles; script fields refuse non-writers; elevation allowed but alerted | SOC sees the elevation alert; containment and Conditional Script Writer changes alert |
-| 12 | Properties & hardening (14) | Confirm default deny, escaping, session/MFA, public behaviour and the three client-generated-script hardening settings; review dependencies, guarded-script enablement, phase, incompatibilities and exemptions; change a test property; try the local login page as a test SSO user with a local password; change an audited record through an import set; test custom XML endpoints with an unapproved, controlled mock destination | Settings match policy; change audited; unauthorised local login refused; audit gaps known and covered; unapproved entity not fetched | Property change and local login alerted; logs exported; log source configuration changes alerted |
-| 13 | Keys, certificates & secrets (15) | Read encrypted fields as a test account through form, list, API and script; inventory modules, certificates and keys; scan code and properties for secrets and check approved external scan coverage | No plaintext accessible to unauthorised users, including copies; approved cryptographic specifications; owners and expiry notices; no misplaced secrets | KMF and certificate changes alerted; recurring external secret scans |
-| 14 | MID Servers & ECC queue (16) | As each test account, insert an ECC queue output record addressed to a non-existent MID name; drive custom queue-writing code with a harmless marker in a clone; port-check listeners from user and visitor networks | Unauthorised inserts refused; no command injection; listeners restricted to approved device networks, with protocol-appropriate authentication and confidentiality | New MID registrations, validations, unusual ECC topics and event bursts alert |
+| 12 | Properties & hardening (14) | Confirm default deny, escaping, session/MFA, public behaviour and the three client-generated-script hardening settings; review dependencies, guarded-script enablement, phase, incompatibilities and exemptions; change a test property and exercise the intended alert rule separately; try the local login page as a test SSO user with a local password; change an audited record through an import set; test custom XML endpoints with an unapproved, controlled mock destination | Settings match policy; change audited; unauthorised local login refused; audit gaps known and covered; external retrieval blocked with corroborating evidence | Property and local login alerts received; known export received and retained; log source configuration changes alerted |
+| 13 | Keys, certificates & secrets (15) | Compare permitted and excluded decryption on form, list, API and by script scope; inventory modules, certificates and keys; scan code and properties for secrets and check approved external scan coverage | No plaintext accessible to unauthorised users, including copies; approved cryptographic specifications; owners and expiry notices; no misplaced secrets | KMF and certificate changes alerted; recurring external secret scans |
+| 14 | MID Servers & ECC Queue (16) | As each test account, insert an ECC Queue output record addressed to a non-existent MID name; drive custom queue-writing code with a harmless marker in a clone; verify listener isolation from user and visitor networks with firewall and receiver evidence | Unauthorised inserts refused; no command injection; listeners restricted to approved device networks, with protocol-appropriate authentication and confidentiality | New MID registrations, validations, unusual ECC topics and event bursts alert |
 | 15 | The field guide (17) | Walk the list: producers, UI Actions, query BRs, feeds, attachments, exports, notifications, processors, OAuth, diagnostics | Access enforced server-side where applicable; only approved recipients and destinations receive data; secondary copies protected | Exfiltration paths monitored |
 | 16 | AI-assisted changes (23) | Trace three recent AI-built changes through the six layers; rattle each feature with the relevant chapter's tests; rerun known-bad test requests against the current tool | Briefed, contained, independently reviewed, scanned, tested as a low-privilege user, approved by someone other than the requester | Changes by AI tool identities listed and reviewed |
 | 17 | Leaver gap (13) | Disable a test user in the IdP; measure the time until the account is inactive and new login, existing sessions, API access and token renewal are refused, as applicable | All relevant access refused within agreed time | Gap measured and reported |
@@ -3223,9 +3235,11 @@ Review each flag and record the outcome. Where appropriate, confirm the risk usi
 
 Misconfigurations can recur after they have been corrected. Convert recurring patterns into checks in **Instance Scan**, ServiceNow's built-in configuration scanner, and schedule the scans or run them as delivery-pipeline gates so that matching issues can be detected automatically: <a href="#ref-201">[201]</a>
 
-- **Code and script access:** plain `GlideRecord` in client-callable or resolver code (and inside Jelly `<g:evaluate>`); potentially sensitive global Business Rules; Script Includes marked *Sandbox enabled* and guarded-script exemptions; `no_escape` and `NOESC` in custom Jelly; script-type fields on custom tables with potentially insufficient effective write controls.
-- **Secrets and integration code:** hard-coded secrets in scripts and properties; copies in external applications; custom code that writes to `ecc_queue`.
+- **Code and script access:** plain `GlideRecord` in client-callable or resolver code (and inside Jelly `<g:evaluate>`); potentially sensitive global Business Rules; Script Includes marked *Sandbox enabled* and guarded-script exemptions; `no_escape` and `NOESC` in custom Jelly; script-type fields and calculation definitions on custom tables or columns with potentially insufficient effective write controls.
+- **Secrets and integration code:** hard-coded secrets in scripts and properties; custom code that writes to `ecc_queue`.
 - **AI and exposed surfaces:** AI agent tools that carry scripts; `javascript:` values in templates; candidate permissive read ACLs; public widgets; REST resources with authentication off; changes to sensitive properties.
+
+**Check external copies separately.** Schedule the authorised searches in Jira and other systems described in Chapter 15. Neither *Instance Scan* on its own nor the script in [Appendix C.6](#audit-c6) searches those systems. If an integration brings the results back, a local check can verify the source, scanning identity, coverage and last successful run. An empty report means little if the scanner lost access six weeks ago. <a href="#ref-201">[201]</a> <a href="#ref-352">[352]</a> <a href="#ref-305">[305]</a> <a href="#ref-306">[306]</a> <a href="#ref-307">[307]</a>
 
 For trends, schedule a report on the role tree. The number of everyday roles containing unintended code-writing or privileged automation design roles should be zero, and any new such grant should alert. Certificate expiry, SSO users with local passwords and audit attributes on sensitive tables suit scheduled reports too. For a cross-record check in *Instance Scan*, a *Script Only Check* can run once during a full scan. Targeted scans omit it, so check which type your delivery pipeline runs. <a href="#ref-352">[352]</a>
 
@@ -3240,10 +3254,10 @@ Put the scan and permission-focused tests into the delivery pipeline as gates (s
 - Inventory the front door: public pages, widgets, guest-accessible tables, public APIs, the GraphQL endpoint, guest knowledge, and custom Jelly UI Pages and macros.
 - Review AJAXGlideRecord and Service Portal GlideRecord callers, sandbox and AJAXEvaluate settings, guarded-script phase and enablement, incompatible scripts and exemptions. Map actual callers before changing settings (Chapter 14).
 - Count direct role grants and inactive-user grants; map who holds powerful roles.
-- Trace the roles contained in everyday roles; list who can write code or configure privileged automation (code-writing roles including `ui_action_admin`, `flow_designer_scripting` and `action_designer`; privileged flow design with `flow_designer` and broader Workflow Studio administration with `flow_admin`; delegated developers with scripting or update set rights; script fields on custom tables; the Conditional Script Writer group).
+- Trace the roles contained in everyday roles; list who can write code or configure privileged automation (check effective access for roles including `ui_action_admin`, `flow_designer_scripting` and `action_designer`; privileged flow design with `flow_designer` and broader Workflow Studio administration with `flow_admin`; delegated developers with scripting or update set rights; script fields on custom tables; the Conditional Script Writer group).
 - Inventory cryptographic modules, certificates and keys (algorithm, key length, expiry, owner), and scan for hard-coded secrets. Inventory external applications and agree recurring secret-scan coverage with their owners.
 - Find SSO users with local passwords, confirm auditing on sensitive tables, check the XML entity settings, and map what the log export sends and who can search it.
-- Inventory MID Servers, their users, extensions and listeners, and every path that writes to the ECC queue.
+- Inventory MID Servers, their users, extensions and listeners, and every path that writes to the ECC Queue.
 - Inventory AI agents and skills: individual, fallback and downstream invocation ACLs, channels, identities, role masks, tools, teams and discoverability; deactivate the ones nobody uses.
 - Find out which AI coding tools your developers use, with which identities and against which instances.
 - Inventory privileged automations, workspace resources, domain visibility (where enabled), security-bearing foundational data, approval/delegation paths, outbound destinations and machine identity policies. Review clone profiles, uploads, secondary stores and deployment permissions.
@@ -3272,10 +3286,10 @@ Put the scan and permission-focused tests into the delivery pipeline as gates (s
 - Run the full purple-team test plan above and record detection results.
 - Agree how AI-assisted development works: a reviewed house rules file, development instances and identities for AI tools, independent review, security tests as low-privilege users, and approval by someone other than the requester.
 - Add Instance Scan checks for the durable findings; put scan and permission-test gates in the pipeline.
-- Agree monitoring for the quiet changes: ACL edits, property changes, new public widgets, new client-callable Script Includes and resolvers, `security_admin` elevations, role containment changes, Conditional Script Writer membership and delegated developer permissions, local logins, KMF changes, certificate expiry, audit attribute changes, log export configuration changes, new MID Server registrations and validations, unusual ECC queue activity, new or changed AI agents and tools, AI Guardian detections and unusual agent volumes.
+- Agree monitoring for the quiet changes: ACL edits, property changes, new public widgets, new client-callable Script Includes and resolvers, `security_admin` elevations, role containment changes, Conditional Script Writer membership and delegated developer permissions, local logins, KMF changes, certificate expiry, audit attribute changes, log export configuration changes, new MID Server registrations and validations, unusual ECC Queue activity, new or changed AI agents and tools, AI Guardian detections and unusual agent volumes.
 - Report a short set of measures: permissive ACL findings, public doors, flagged call-surface items, direct role grants, leaver gap, and detection coverage.
 - Set up checks for unexpected execution-context and data-resource changes, domain grants, ownership and delegation changes, MIAC policies, outbound connections and deployment drift; include the clone security acceptance gate.
-- Rerun the plan after every major upgrade; a release or a project quietly reopens doors.
+- Rerun the plan after every major upgrade. A release or a project can quietly reopen a door.
 
 ### Interview practice
 
@@ -3295,7 +3309,7 @@ Twenty-four questions, with the points a strong answer covers.
 12. **How can an ordinary fulfiller end up able to write code?** An everyday role containing a code-writing role (`business_rule_admin`, `script_include_admin`, `ui_action_admin`, `personalize_dictionary`) identified by tracing role containment; delegated development with scripting or update set rights; script fields on custom tables with no field write ACL; `javascript:` in the dictionary; server code that writes records with plain `GlideRecord`; on Zurich or later, a Conditional Script Writer group that auto-assignment has filled (Chapter 13).
 13. **How can SSO and auditing be sidestepped?** An active account permitted to sign in locally may avoid IdP-only checks. Verify Account Recovery, local MFA and deactivation on departure. Auditing is per table, excludable by `no_audit` and deletion properties, and can be suppressed by certain import, upgrade or scripted update paths; XML external entities need the allow-list or must be switched off; the SIEM is a second copy of sensitive data and only sees what the instance records (Chapter 14).
 14. **How do you approach encryption and post-quantum readiness?** Module access policies as decryption ACLs, tested with authenticated accounts and impersonation separately; check exposure through plaintext copies; approved symmetric specs, preferring AES-256 where appropriate; inventory of RSA and elliptic-curve keys and certificates, with migration plans distinguishing key establishment (ML-KEM) from digital signatures (ML-DSA) and verifying vendor support; CLE end of support December 2028; removal of secrets from scripts; approved recurring secret scans of external systems, with rotation or revocation of confirmed exposed credentials; restrictions on code-writing privileges and module-specific decryption authority (Chapter 15).
-15. **Is the MID Server a risk if it only connects outbound?** It can run accepted ECC queue instructions, with network reach and credentials: who holds `mid_server` and can write the queue, custom code that queues work (command injection), MID Script Includes, script files and JARs, credential access protection, extension listeners and spoofed events, MID identity and validation, host hardening and outbound limits (Chapter 16).
+15. **Is the MID Server a risk if it only connects outbound?** It can run accepted ECC Queue instructions, with network reach and credentials: who holds `mid_server` and can write the queue, custom code that queues work (command injection), MID Script Includes, script files and JARs, credential access protection, extension listeners and spoofed events, MID identity and validation, host hardening and outbound limits (Chapter 16).
 16. **What do you check first on AI agents?** Invocation ACL and channels (BodySnatcher); dynamic user versus AI user and role masking; narrow, supervised tools, the autonomous override property, teams and discoverability (second-order prompt injection); who can build agents, tools, quick actions and templates; what the agent reads and AI Guardian; model provider, MCP and AI Gateway; transcripts and limits (Chapter 12).
 17. **How do you keep bugs and vulnerabilities out of AI-generated code?** Brief it (security requirements, a reviewed house rules file, real context, small planned changes); contain it (development instance, own identity, approvals); review it independently (a different model with a checklist, plus a human); deterministic checks (Instance Scan, linters, secret and dependency scanning); your own security tests as low-privilege users; normal release with separation of duties and provenance (Chapter 23).
 
@@ -3324,14 +3338,14 @@ This is an illustrative answer based on Harborline's fictional case; adapt the s
 - **A review with no record,** so nothing can be retested or handed over.
 - **Fixes by hand, no Instance Scan or pipeline gate,** so the doors reopen.
 - **No detection,** so a real attacker would never be seen.
-- **One review, never repeated,** when every upgrade and project reopens doors.
+- **One review, never repeated,** when an upgrade or a project can reopen doors.
 
 ::: {.tip}
 **In an interview**
 
 *"How would you approach securing a ServiceNow instance you just inherited?"*
 
-"From the outside in, and I'd prove each thing rather than assume it. First month: confirm the posture, default deny and the hardening settings, run read-only audits of ACLs, public widgets, Jelly UI Pages, client-callable code, REST, GraphQL, AI agents and role grants, and inventory the front door as the guest user. Second month: fix the riskiest doors, unintentionally permissive ACLs, leaky client-callable and REST and GraphQL, unnecessary public widgets, over-granted roles, and add query ACLs and security data filters to sensitive data. Third month: run a full purple-team test plan with the SOC watching, turn the durable findings into Instance Scan checks and pipeline gates so they can't come back, and set up monitoring for the quiet changes, ACL edits, property changes, new public widgets and elevations. Then rerun it after every upgrade, because a release or a project always reopens a door."
+"From the outside in, and I'd prove each thing rather than assume it. First month: confirm the posture, default deny and the hardening settings, run read-only audits of ACLs, public widgets, Jelly UI Pages, client-callable code, REST, GraphQL, AI agents and role grants, and inventory the front door as the guest user. Second month: fix the riskiest doors, unintentionally permissive ACLs, leaky client-callable and REST and GraphQL, unnecessary public widgets, over-granted roles, and add query ACLs and security data filters to sensitive data. Third month: run a full purple-team test plan with the SOC watching, turn the durable findings into Instance Scan checks and pipeline gates to catch regressions, and set up monitoring for the quiet changes, ACL edits, property changes, new public widgets and elevations. Then rerun it after every upgrade, because a release or a project can reopen a door."
 :::
 
 ::: {.security}
@@ -3817,44 +3831,73 @@ For each check, record the access path, the command with any credentials removed
 
 ## Appendix C: Security audit scripts
 
-<a id="audit-start"></a>Start with the question in the linked chapter. Check what ServiceNow has already inspected and use a filtered list where it answers the question. These eight scripts help you compare tables, trace relationships and spot patterns across records.
+<a id="audit-start"></a>**A successfully completed audit can reveal significant security concerns.** The status tells you whether the script finished. The results tell you what it found.
 
-**Before you run an audit.** Follow Chapter 2. Use a protected, authorised non-production instance, preferably a representative clone. Use the least privilege needed and elevate only for the session. Verify table, field, scope and role names and installed applications. Check for a known record first. Limited visibility can hide a table or leave a result empty.
+Check existing ServiceNow findings first. Use a list if it answers the question. These scripts compare tables, trace relationships and flag patterns.
 
-**Plan for the cost.** Several scripts inspect every match. Where practical, start with a representative sample, record any limits and check the load before expanding the review.
+**Before you start.** Follow Chapter 2. Use a protected, authorised test instance, ideally a representative clone. Use least privilege and elevate only for the session. Verify tables, fields and installed applications. Sample first where possible, monitor load and record limits.
 
-**Running a script.** In *Scripts - Background*, select the scope, paste one complete function and add a call after the closing brace, such as `auditJelly();`. Review both before selecting *Run script*. Each script stands alone. Passing `true`, as in `auditJelly(true);`, suppresses detail rows without reducing the records examined. In C.4 it also hides per-role totals, including distinct active accounts.
+**Running a script.** In *Scripts - Background*, choose the execution scope. Paste one complete function and add a call such as `auditJelly();` after it. Check both before selecting *Run script*. Each script stands alone. Scope arguments in C.1 and C.3 filter records without changing scope or granting access. <a href="#ref-296">[296]</a>
 
-**Reading the log.** Each `gs.info()` call sends one message. The first identifies the audit and run. The main counting loops report progress every 5,000 passes. Detail rows start with `sys_id^name^table^check^detail`, followed by the audit and run identifiers. A blank record ID means there is no single record or its key was unavailable. Filter by run identifier.
+**Arguments.** The first argument, `summaryOnly`, selects detailed mode (`false`, the default) or summary mode (`true`). Both run the same checks. Summary mode omits detail rows. Status and gap messages can still identify records.
 
-**Working with the results.** Set aside the labelled status messages. Import the seven detail columns as text, splitting on carets. The scripts replace carets and line breaks in labels and details with spaces. Use the table and `sys_id` to distinguish records with identical names. <a href="#ref-220">[220]</a>
+Omit trailing arguments or use `null`, `undefined` or a blank string for defaults. Pass one string or an array of strings to replace a list. An empty array restores the default (all visible scopes in C.1 and C.3). Check generated lists before use.
 
-**Did it finish?** The final message gives the status, detail count, gap count and elapsed milliseconds. *Finished* means the script returned without reporting a gap. *Review gaps* means some checks may be incomplete or skipped. *Stopped early* means an exception interrupted the review. One gap can cover several files (C.8). If the final message is missing, check the execution and the log. Even a clean run cannot establish full coverage.
+**Progress.** Use positive integers for days and `progressEvery` (last argument, default 5,000). Each `tick()` counts a pass, sometimes a group of records. Work between calls varies. Messages can be far apart. The count shows neither matches nor work remaining.
 
-**Protect the output.** These scripts leave the inspected records unchanged but write diagnostic logs. Check who can read those logs and where they are forwarded. Limit what you collect, keep credentials and confidential field values out of the output and apply your retention rules to logs, exports and working copies.
+**Reading the log.** Each `gs.info()` call sends one message. Filter by the run ID in the *Start* message. Import detail rows as text. Split on carets for `sys_id^name^table^check^detail` followed by audit and run IDs. Spaces replace embedded carets and line breaks. Use the table and `sys_id` to tell records with identical names apart. A blank ID means no single record applies or its key was unavailable. <a href="#ref-373">[373]</a>
 
-**Check the evidence.** A pattern can match harmless code or miss an indirect call. Review the surrounding configuration and confirm intent with the owner. For functional tests, follow the linked chapter with synthetic records and both authorised and restricted accounts.
+**Reading the counts.** In *End*, `details` counts detail rows even in summary mode. They can represent records, relationships or candidates for review. The count alone cannot confirm any security issue. `gaps` counts `GAP` messages. One can cover a missing field, a table or hundreds of records. `ms` gives elapsed milliseconds.
+
+**Did it finish?** *Invalid arguments* means no review ran. Check the preceding message for the parameter and expected value. Array positions start at zero. *Stopped early* signals an exception. *Review gaps* indicates reported gaps. *Finished* means none were detected. Limited visibility can hide records. Check expected totals and known matches. If *End* is missing, check execution and logs.
+
+**Protect the output.** The scripts leave inspected records unchanged. Check log access and forwarding. Limit collection, exclude confidential values and credentials and apply retention rules to all copies.
+
+**Check the evidence.** Patterns can match harmless code or miss indirect calls. Confirm intent with the owner. Test synthetic records with both authorised and restricted accounts.
 
 <div style="page-break-before: always; break-before: page;"></div>
+
 
 ### C.1 UI Pages, UI Macros and Jelly
 
 <a id="audit-c1"></a>[Chapter 5](#review-c1) · `auditJelly()`
 
-Follow request data through a page and its scripts. Review the escaping properties and UI Page ACLs as described in Chapter 5.
+**What the script adds.** A UI Page reads the title of a report from a request parameter. Another part of the page switches off escaping to display a formatted heading. The script flags both patterns in a single log message for the page. Does the title ever reach that heading? Follow the value through the page and its scripts, then review the escaping properties and UI Page ACLs in Chapter 5.
 
-**Before you run it.** Decide whether to cover the whole instance or restrict each query to selected application scopes. The default includes out-of-the-box pages and active UI Macros.
+**Note.** The Appendix C ZIP archive on this book's GitHub release page includes this script as a text file.
+
+**Before you run it.** Pass one scope record ID or an array of IDs. Use `global` for the Global scope or a 32-character lower-case hexadecimal `sys_id` for each other scope. Application names and scope names are not accepted. For example, `auditJelly(false, 'global');` restricts both queries to Global. Check each ID against the *Application* reference on a record in that scope. A mistyped but well-formed ID may return no records. By default, the script covers all visible scopes, including out-of-the-box UI Pages. It checks only active UI Macros. To keep all scopes and report progress every 1,000 passes, use `auditJelly(false, null, 1000);`.
 
 ```javascript
-function auditJelly(summaryOnly) {
+function auditJelly(summaryOnly, scopeIds, progressEvery) {
   var start = new Date().getTime(), total = 0, gaps = 0, seenRows = 0;
   var suffix = Math.floor(Math.random() * 1000000);
   var tag = '^auditJelly^' + start + '-' + suffix;
   function note(s) { gs.info(s + tag); }
   function gap(s) { gaps++; note('GAP ' + s); }
+  function blank(x) {
+    return x == null || (typeof x === 'string' && !x.trim());
+  }
+  function list(a, defaults, valid, param, expected) {
+    if (blank(a) || (Array.isArray(a) && !a.length))
+      return defaults;
+    var single = typeof a === 'string';
+    if (single) a = [a];
+    if (!Array.isArray(a))
+      return reject(param, 'a string or an array of strings');
+    var result = [];
+    for (var i = 0; i < a.length; i++) {
+      var item = typeof a[i] === 'string' ? a[i].trim() : '';
+      if (!valid.test(item))
+        return reject(single ? param : param + '[' + i + ']',
+          expected);
+      if (result.indexOf(item) < 0) result.push(item);
+    }
+    return result;
+  }
   function tick() {
-    if (++seenRows % 5000 === 0) note('Progress: ' + seenRows +
-      ' rows');
+    if (++seenRows % progressEvery === 0)
+      note('Progress: ' + seenRows + ' passes');
   }
   function row(id, name, table, check, detail) {
     total++;
@@ -3866,18 +3909,33 @@ function auditJelly(summaryOnly) {
     note(cells.join('^'));
   }
   note('Start');
-  var stopped = false;
+  var stopped = false, invalid = false;
+  function reject(param, expected) {
+    invalid = true;
+    note('Invalid ' + param + '. Expected ' + expected + '.');
+  }
   try { review(); }
   catch (err) {
     stopped = true;
     gap('Check scope and data model.');
   }
   var status = stopped ? 'Stopped early' :
-    (gaps ? 'Review gaps' : 'Finished');
+    invalid ? 'Invalid arguments' : gaps ? 'Review gaps' : 'Finished';
   note('End: ' + status + ', details=' + total + ', gaps=' + gaps +
     ', ms=' + (new Date().getTime() - start));
 
   function review() {
+    if (blank(summaryOnly)) summaryOnly = false;
+    if (blank(progressEvery)) progressEvery = 5000;
+    if (typeof summaryOnly !== 'boolean')
+      return reject('summaryOnly', 'true or false');
+    if (typeof progressEvery !== 'number' ||
+        !isFinite(progressEvery) || progressEvery < 1 ||
+        progressEvery % 1)
+      return reject('progressEvery', 'a positive whole number');
+    scopeIds = list(scopeIds, [], /^(global|[a-f0-9]{32})$/,
+      'scopeIds', 'global or a 32-digit lower-case hex sys_id');
+    if (!scopeIds) return;
     var checks = [
       { re: /NOESC:|no_escape/, why: 'escaping switched off' },
       { re: /getParameterValue|[$][{\[]sysparm_/,
@@ -3902,6 +3960,12 @@ function auditJelly(summaryOnly) {
         if (!g.isValidField('active')) { gap(
           'Macro status unavailable'); return; }
         g.addActiveQuery();
+      }
+      if (scopeIds.length) {
+        if (!g.isValidField('sys_scope')) {
+          gap(table + '.sys_scope unavailable'); return;
+        }
+        g.addQuery('sys_scope', 'IN', scopeIds.join(','));
       }
       g.query();
       var count = 0, matched = 0;
@@ -3933,9 +3997,13 @@ function auditJelly(summaryOnly) {
 }
 ```
 
-**Output and execution.** One message per matching record names the fields and patterns. Each table has its own totals. On a large instance most of the work is reading the source text.
+**Output and execution.** In detailed mode (`summaryOnly=false`), the script writes one system log message per matching UI Page or active UI Macro. It lists the `sys_id`, name, table and all matching fields and patterns. Three matches on one page still produce one message.
 
-**Interpreting the results.** Start with records where a request parameter and disabled escaping appear together. They may be in different fields or on unrelated paths. Follow the actual value to the query or rendered page. Reading a parameter is normal, and plain `GlideRecord` can be appropriate if the caller may see all the data returned. Compare your findings with Instance Scan.
+Summary mode (`summaryOnly=true`) omits these messages. Both modes report records examined and records matched for each table searched. The examined count includes records with empty source fields. Reading the source can take time in either mode.
+
+If a `GAP` message names a missing source field, check its definition. The script still examines the remaining fields. It skips the table if the table itself, the macro status field or a field required for the scope filter is unavailable.
+
+**Interpreting the results.** Start with records labelled *Trace input and escaping*. The script found both patterns in the same record, possibly in different fields or on unrelated code paths. Follow the actual value to the query or rendered page. A parameter read alone tells you little. If the page uses `GlideRecord`, check whether the caller may see all the data it returns. Compare your findings with Instance Scan.
 
 <div style="page-break-before: always; break-before: page;"></div>
 
@@ -3943,20 +4011,43 @@ function auditJelly(summaryOnly) {
 
 <a id="audit-c2"></a>[Chapter 7](#review-c2) · `auditCustomTableACLCoverage()`
 
-Which custom tables have their own active record ACLs for create, read, write and delete?
+**What the script adds.** Where would a new visitor pass table with no ACLs appear in a list of ACLs? The script compares table definitions with active record ACLs, so even a table with no matching rules appears.
 
-**Before you run it.** Check the `u_` and `x_` prefixes, the ACL type reference and the stored operation names against a known table. The same prefix filter applies to both queries.
+**Note.** The Appendix C ZIP archive on this book's GitHub release page includes this script as a text file.
+
+**Before you run it.** Verify the prefixes, ACL type and stored operations on a known table and its rules. Both queries default to `u_` and `x_`. The script counts `create`, `read`, `write` and `delete` by default. Pass one operation or an array, as in `auditCustomTableACLCoverage(false, null, ['read', 'write']);`.
 
 ```javascript
-function auditCustomTableACLCoverage(summaryOnly) {
+function auditCustomTableACLCoverage(summaryOnly,
+    prefixes, operations, progressEvery) {
   var start = new Date().getTime(), total = 0, gaps = 0, seenRows = 0;
   var suffix = Math.floor(Math.random() * 1000000);
   var tag = '^auditCustomTableACLCoverage^' + start + '-' + suffix;
   function note(s) { gs.info(s + tag); }
   function gap(s) { gaps++; note('GAP ' + s); }
+  function blank(x) {
+    return x == null || (typeof x === 'string' && !x.trim());
+  }
+  function list(a, defaults, valid, param, expected) {
+    if (blank(a) || (Array.isArray(a) && !a.length))
+      return defaults;
+    var single = typeof a === 'string';
+    if (single) a = [a];
+    if (!Array.isArray(a))
+      return reject(param, 'a string or an array of strings');
+    var result = [];
+    for (var i = 0; i < a.length; i++) {
+      var item = typeof a[i] === 'string' ? a[i].trim() : '';
+      if (!valid.test(item))
+        return reject(single ? param : param + '[' + i + ']',
+          expected);
+      if (result.indexOf(item) < 0) result.push(item);
+    }
+    return result;
+  }
   function tick() {
-    if (++seenRows % 5000 === 0) note('Progress: ' + seenRows +
-      ' rows');
+    if (++seenRows % progressEvery === 0)
+      note('Progress: ' + seenRows + ' passes');
   }
   function row(id, name, table, check, detail) {
     total++;
@@ -3968,20 +4059,42 @@ function auditCustomTableACLCoverage(summaryOnly) {
     note(cells.join('^'));
   }
   note('Start');
-  var stopped = false;
+  var stopped = false, invalid = false;
+  function reject(param, expected) {
+    invalid = true;
+    note('Invalid ' + param + '. Expected ' + expected + '.');
+  }
   try { review(); }
   catch (err) {
     stopped = true;
     gap('Check scope and data model.');
   }
   var status = stopped ? 'Stopped early' :
-    (gaps ? 'Review gaps' : 'Finished');
+    invalid ? 'Invalid arguments' : gaps ? 'Review gaps' : 'Finished';
   note('End: ' + status + ', details=' + total + ', gaps=' + gaps +
     ', ms=' + (new Date().getTime() - start));
 
   function review() {
-    var ops = ['create', 'read', 'write', 'delete'];
-    var filter = 'nameSTARTSWITHu_^ORnameSTARTSWITHx_';
+    if (blank(summaryOnly)) summaryOnly = false;
+    if (blank(progressEvery)) progressEvery = 5000;
+    if (typeof summaryOnly !== 'boolean')
+      return reject('summaryOnly', 'true or false');
+    if (typeof progressEvery !== 'number' ||
+        !isFinite(progressEvery) || progressEvery < 1 ||
+        progressEvery % 1)
+      return reject('progressEvery', 'a positive whole number');
+    prefixes = list(prefixes, ['u_', 'x_'], /^[a-zA-Z0-9_]+$/,
+      'prefixes', 'a prefix of letters, digits or underscores');
+    if (!prefixes) return;
+    var ops = list(operations, ['create', 'read', 'write',
+      'delete'], /^(create|read|write|delete)$/,
+      'operations', 'create, read, write or delete');
+    if (!ops) return;
+    function restrict(gr) {
+      var q = gr.addQuery('name', 'STARTSWITH', prefixes[0]);
+      for (var i = 1; i < prefixes.length; i++)
+        q.addOrCondition('name', 'STARTSWITH', prefixes[i]);
+    }
     var a = new GlideRecord('sys_security_acl');
     var t = new GlideRecord('sys_db_object');
     if (!a.isValid() || !t.isValid() || !a.isValidField('type') ||
@@ -3997,7 +4110,7 @@ function auditCustomTableACLCoverage(summaryOnly) {
     a.addActiveQuery();
     a.addQuery('type.name', 'record');
     a.addQuery('operation', 'IN', ops.join(','));
-    a.addEncodedQuery(filter);
+    restrict(a);
     a.query();
     while (a.next()) {
       tick();
@@ -4013,7 +4126,7 @@ function auditCustomTableACLCoverage(summaryOnly) {
       }
       byName[key] = item;
     }
-    t.addEncodedQuery(filter);
+    restrict(t);
     t.orderBy('name');
     t.query();
     while (t.next()) {
@@ -4037,7 +4150,7 @@ function auditCustomTableACLCoverage(summaryOnly) {
       if (absent.length) missing++;
       row(t.getUniqueValue(), tableName, 'sys_db_object',
         absent.length ? 'No exact rule: ' + absent.join(', ') :
-          'All four present',
+          'All selected operations present',
         parts.join('; '));
     }
     note('Tables=' + tables + ', missing one or more exact rules=' +
@@ -4046,9 +4159,11 @@ function auditCustomTableACLCoverage(summaryOnly) {
 }
 ```
 
-**Output and execution.** One message per table gives its definition ID, parent, operation counts and, where available, counts by decision type. The script groups ACLs in memory and reads the table definitions once.
+**Output and execution.** Detailed mode (`summaryOnly=false`) logs each selected table's name, definition `sys_id`, parent and exact ACL counts by operation and decision type. Summary mode (`summaryOnly=true`) omits these rows. Both modes group ACLs in memory and read table definitions in one query. The totals count tables examined and those lacking an exact rule for at least one selected operation.
 
-**Interpreting the results.** A table with three create rules and no read rule still needs a read review. Look at inherited and wildcard rules, then examine the applicable field rules. A total can include both *Deny Unless* and *Allow If*. It cannot tell you who passes them. Test a representative record with a restricted account. <a href="#ref-341">[341]</a> <a href="#ref-344">[344]</a>
+If a required table or field is unavailable, the script reports a `GAP` and stops before counting ACLs. A missing parent or decision type field leaves operation counts intact. Check the table or ACL record for the missing detail.
+
+**Interpreting the results.** With `create=3` and `read=0`, no active read ACL matched the exact table name. That result alone does not trigger a `GAP`. Check inherited, wildcard and field ACLs. <a href="#ref-30">[30]</a> A count can include both *Deny Unless* and *Allow If*. To establish access, test a representative record with a restricted account. <a href="#ref-341">[341]</a> <a href="#ref-344">[344]</a>
 
 <div style="page-break-before: always; break-before: page;"></div>
 
@@ -4056,20 +4171,43 @@ function auditCustomTableACLCoverage(summaryOnly) {
 
 <a id="audit-c3"></a>[Chapter 9](#review-c3) · `auditGlobalBusinessRules()`
 
-**What the script adds.** Start with the filtered list in Chapter 9. For a deeper review, this optional script examines the *Script* field of each active global Business Rule for several patterns in one pass. It flags plain GlideRecord construction, mentions of GlideQuery, possible database writes and deletions, `deleteAllRecords()` and `setWorkflow(false)`. You can see which patterns occur together in the same rule alongside its scope and access settings.
+**What the script adds.** Two global Business Rules in Chapter 9's filtered list have *Client callable* selected. One formats a date. The other updates records. Which would you review first? Start with the list. This optional script examines each active global rule's *Script* field in one pass. It flags plain `GlideRecord` construction, mentions of `GlideQuery`, possible writes and deletions, `deleteAllRecords()` and `setWorkflow(false)`. It groups the flags by rule alongside its scope and access settings.
 
-**Before you run it.** Confirm the choice values for scope access and how the instance stores an unset *Client callable* flag.
+**Note.** The Appendix C ZIP archive on this book's GitHub release page includes this script as a text file.
+
+**Before you run it.** Check the scope access choices and how an unset *Client callable* flag is stored. By default, the script includes active rules with *Table* set to *Global* across all visible scopes. To restrict the search, pass one scope ID or an array. Use `global` for Global and the scope record's 32-character lower-case hexadecimal `sys_id` for any other scope. For example, `auditGlobalBusinessRules(false, 'global');` selects active rules where both *Table* and *Application* are *Global*.
 
 ```javascript
-function auditGlobalBusinessRules(summaryOnly) {
+function auditGlobalBusinessRules(summaryOnly,
+    scopeIds, progressEvery) {
   var start = new Date().getTime(), total = 0, gaps = 0, seenRows = 0;
   var suffix = Math.floor(Math.random() * 1000000);
   var tag = '^auditGlobalBusinessRules^' + start + '-' + suffix;
   function note(s) { gs.info(s + tag); }
   function gap(s) { gaps++; note('GAP ' + s); }
+  function blank(x) {
+    return x == null || (typeof x === 'string' && !x.trim());
+  }
+  function list(a, defaults, valid, param, expected) {
+    if (blank(a) || (Array.isArray(a) && !a.length))
+      return defaults;
+    var single = typeof a === 'string';
+    if (single) a = [a];
+    if (!Array.isArray(a))
+      return reject(param, 'a string or an array of strings');
+    var result = [];
+    for (var i = 0; i < a.length; i++) {
+      var item = typeof a[i] === 'string' ? a[i].trim() : '';
+      if (!valid.test(item))
+        return reject(single ? param : param + '[' + i + ']',
+          expected);
+      if (result.indexOf(item) < 0) result.push(item);
+    }
+    return result;
+  }
   function tick() {
-    if (++seenRows % 5000 === 0) note('Progress: ' + seenRows +
-      ' rows');
+    if (++seenRows % progressEvery === 0)
+      note('Progress: ' + seenRows + ' passes');
   }
   function row(id, name, table, check, detail) {
     total++;
@@ -4081,33 +4219,46 @@ function auditGlobalBusinessRules(summaryOnly) {
     note(cells.join('^'));
   }
   note('Start');
-  var stopped = false;
+  var stopped = false, invalid = false;
+  function reject(param, expected) {
+    invalid = true;
+    note('Invalid ' + param + '. Expected ' + expected + '.');
+  }
   try { review(); }
   catch (err) {
     stopped = true;
     gap('Check scope and data model.');
   }
   var status = stopped ? 'Stopped early' :
-    (gaps ? 'Review gaps' : 'Finished');
+    invalid ? 'Invalid arguments' : gaps ? 'Review gaps' : 'Finished';
   note('End: ' + status + ', details=' + total + ', gaps=' + gaps +
     ', ms=' + (new Date().getTime() - start));
 
   function review() {
+    if (blank(summaryOnly)) summaryOnly = false;
+    if (blank(progressEvery)) progressEvery = 5000;
+    if (typeof summaryOnly !== 'boolean')
+      return reject('summaryOnly', 'true or false');
+    if (typeof progressEvery !== 'number' ||
+        !isFinite(progressEvery) || progressEvery < 1 ||
+        progressEvery % 1)
+      return reject('progressEvery', 'a positive whole number');
+    scopeIds = list(scopeIds, [], /^(global|[a-f0-9]{32})$/,
+      'scopeIds', 'global or a 32-digit lower-case hex sys_id');
+    if (!scopeIds) return;
     var br = new GlideRecord('sys_script');
     var fields = ['collection', 'active', 'name', 'script',
       'client_callable', 'access', 'sys_scope', 'sys_id'];
-    if (!br.isValid()) {
-      gap('Table unavailable');
-      return;
-    }
+    if (!br.isValid()) { gap('Table unavailable'); return; }
     for (var k = 0; k < fields.length; k++) {
       if (!br.isValidField(fields[k])) {
-        gap('Missing field: ' + fields[k]);
-        return;
+        gap('Missing field: ' + fields[k]); return;
       }
     }
     br.addQuery('collection', 'global');
     br.addQuery('active', true);
+    if (scopeIds.length)
+      br.addQuery('sys_scope', 'IN', scopeIds.join(','));
     br.orderBy('name');
     br.query();
     var inspected = 0;
@@ -4159,11 +4310,13 @@ function auditGlobalBusinessRules(summaryOnly) {
 }
 ```
 
-**Output and execution.** One message per rule includes the scope, callable flag, access setting and code patterns. The final count covers all active global rules inspected, even those without a pattern match.
+**Output and execution.** In detailed mode (`summaryOnly=false`), the script writes one system log message for each active global Business Rule in the selected scopes. It gives the rule's `sys_id`, name, scope, *Client callable* value, scope access and any flags. A rule with no flags appears as *Review*.
 
-**Interpreting the results.** The audit checks the expected fields before querying and never calls the functions it inspects. A match can come from a comment or a function definition. An indirect call through a helper can go undetected. It reports raw and display values for scope access. Labels can be localised, so check unfamiliar values against the underlying choices. Distinguish an unset flag from false. If the audit finds no rules, verify the query and execution context.
+Summary mode (`summaryOnly=true`) omits the individual messages. Both modes count all rules inspected, including those with no flags. If the Business Rules table (`sys_script`) or a required field is unavailable, the script reports a `GAP` before it can query the rules. The final status is *Review gaps*. Verify the table and field names before trying again.
 
-Trace callers through server scripts, filters, qualifiers, widgets and endpoints. Look for indirect calls, name collisions and workflow suppression (Chapter 17). Check caller authorisation separately from scope access, and review who can edit the rules or grant script access. Test client-callable behaviour with harmless functions and synthetic records under permitted and refused identities, including guest where relevant and authorised. Never use a destructive function as a negative control. <a href="#ref-16">[16]</a> <a href="#ref-220">[220]</a>
+**Interpreting the results.** The script searches the *Script* field as text without running the code. A comment or function definition can match a pattern even if the function is never called. Indirect calls may go undetected. The log gives the stored and display values for scope access. <a href="#ref-16">[16]</a> <a href="#ref-220">[220]</a> Labels can be localised, so check unfamiliar values against the underlying choices. Distinguish an unset flag from false. If the total is zero, compare the scope filter and execution context with a known active global rule.
+
+Trace callers through server scripts, filters, qualifiers, widgets and endpoints. Look for indirect calls, name collisions and workflow suppression (Chapter 17). Check caller authorisation separately from scope access, and review who can edit the rules or grant script access. Test client-callable behaviour with harmless functions and synthetic records. Use accounts that should be allowed access and accounts that should be denied it. Include guest access where relevant and authorised. <a href="#ref-272">[272]</a> Never use a destructive function as a negative control.
 
 <div style="page-break-before: always; break-before: page;"></div>
 
@@ -4171,20 +4324,45 @@ Trace callers through server scripts, filters, qualifiers, widgets and endpoints
 
 <a id="audit-c4"></a>[Chapter 13](#review-c4) · `auditPrivilegedAccess()`
 
-Count grants and trace the privileges contained in everyday roles and roles assigned to groups. The grant checks also feature in *Designing Within the Walls* and *Show Your Work*.
+**What the script adds.** The service desk group still has its usual support role. That role contains another role used for application maintenance. Last week, someone added `business_rule_admin` to the maintenance role. The group's assignments have stayed the same, yet its members have inherited an additional administrative role. The script counts grants and traces these relationships through everyday roles and roles assigned to groups. Chapter 13 explains how to establish whether a member can actually edit a script field. The grant checks also feature in *Designing Within the Walls* and *Show Your Work*.
 
-**Before you run it.** Adapt both role lists. Confirm how `sys_user_has_role.inherited` identifies direct grants. Check `role` and `contains` on `sys_user_role_contains` and `group` and `role` on `sys_group_has_role`. Coordinate any leaver test with the identity team.
+**Note.** The Appendix C ZIP archive on this book's GitHub release page includes this script as a text file.
+
+**Before you run it.** Choose the everyday roles to trace and the powerful roles to count. For either list, pass one role name or an array of names. The first list defaults to `itil` and `approver_user`. The second defaults to the roles listed in the script. For example, `auditPrivilegedAccess(false, 'itil');` changes only the starting list. Use the stored role names. The script removes duplicate names within each list, ignoring case. It reports roles using their stored spelling. <a href="#ref-220">[220]</a> Confirm how `sys_user_has_role.inherited` identifies direct grants. Check `role` and `contains` on `sys_user_role_contains` and `group` and `role` on `sys_group_has_role`. Coordinate any leaver test with the identity team.
 
 ```javascript
-function auditPrivilegedAccess(summaryOnly) {
+function auditPrivilegedAccess(summaryOnly,
+    startRoles, powerful, progressEvery) {
   var start = new Date().getTime(), total = 0, gaps = 0, seenRows = 0;
   var suffix = Math.floor(Math.random() * 1000000);
   var tag = '^auditPrivilegedAccess^' + start + '-' + suffix;
   function note(s) { gs.info(s + tag); }
   function gap(s) { gaps++; note('GAP ' + s); }
+  function blank(x) {
+    return x == null || (typeof x === 'string' && !x.trim());
+  }
+  function list(a, defaults, valid, param, expected) {
+    if (blank(a) || (Array.isArray(a) && !a.length))
+      return defaults;
+    var single = typeof a === 'string';
+    if (single) a = [a];
+    if (!Array.isArray(a))
+      return reject(param, 'a string or an array of strings');
+    var result = [], used = {};
+    for (var i = 0; i < a.length; i++) {
+      var item = typeof a[i] === 'string' ? a[i].trim() : '';
+      if (!valid.test(item))
+        return reject(single ? param : param + '[' + i + ']',
+          expected);
+      var key = '@' + item.toLowerCase();
+      if (!used[key]) result.push(item);
+      used[key] = true;
+    }
+    return result;
+  }
   function tick() {
-    if (++seenRows % 5000 === 0) note('Progress: ' + seenRows +
-      ' rows');
+    if (++seenRows % progressEvery === 0)
+      note('Progress: ' + seenRows + ' passes');
   }
   function row(id, name, table, check, detail) {
     total++;
@@ -4196,33 +4374,48 @@ function auditPrivilegedAccess(summaryOnly) {
     note(cells.join('^'));
   }
   note('Start');
-  var stopped = false;
+  var stopped = false, invalid = false;
+  function reject(param, expected) {
+    invalid = true;
+    note('Invalid ' + param + '. Expected ' + expected + '.');
+  }
   try { review(); }
   catch (err) {
     stopped = true;
     gap('Check scope and data model.');
   }
   var status = stopped ? 'Stopped early' :
-    (gaps ? 'Review gaps' : 'Finished');
+    invalid ? 'Invalid arguments' : gaps ? 'Review gaps' : 'Finished';
   note('End: ' + status + ', details=' + total + ', gaps=' + gaps +
     ', ms=' + (new Date().getTime() - start));
 
   function review() {
-    // Everyday roles to start from: add your own fulfiller, approver
-    // and portal roles.
-    var startRoles = ['itil', 'approver_user'];
-    // Privileged administration, code execution, access management
-    // and other sensitive operations.
-    var powerful = ['admin', 'security_admin', 'business_rule_admin',
-      'script_include_admin',
-            'client_script_admin', 'ui_action_admin',
-              'personalize_dictionary', 'user_admin',
-            'sn_kmf.admin', 'sn_kmf.cryptographic_manager',
-              'mid_server',
-            'sn_aia.admin', 'flow_admin', 'action_designer',
-              'flow_designer', 'flow_designer_scripting',
-            'sn_nowassist_admin', 'template_editor',
-            'snc_required_script_writer_permission'];
+    if (blank(summaryOnly)) summaryOnly = false;
+    if (blank(progressEvery)) progressEvery = 5000;
+    if (typeof summaryOnly !== 'boolean')
+      return reject('summaryOnly', 'true or false');
+    if (typeof progressEvery !== 'number' ||
+        !isFinite(progressEvery) || progressEvery < 1 ||
+        progressEvery % 1)
+      return reject('progressEvery', 'a positive whole number');
+    var roleName = /^[a-zA-Z0-9_.-]+$/;
+    startRoles = list(startRoles, ['itil', 'approver_user'],
+      roleName, 'startRoles', 'a role name using letters, digits,' +
+      ' underscores, full stops or hyphens');
+    if (!startRoles) return;
+    powerful = list(powerful, [
+      'admin', 'security_admin', 'business_rule_admin',
+      'script_include_admin', 'client_script_admin',
+      'ui_action_admin', 'personalize_dictionary', 'user_admin',
+      'sn_kmf.admin', 'sn_kmf.cryptographic_manager',
+      'mid_server', 'sn_aia.admin', 'flow_admin',
+      'action_designer', 'flow_designer',
+      'flow_designer_scripting', 'sn_nowassist_admin',
+      'template_editor',
+      'snc_required_script_writer_permission'
+    ], roleName, 'powerful', 'a role name using letters, digits,' +
+      ' underscores, full stops or hyphens');
+    if (!powerful) return;
     function count(q) {
       var ga = new GlideAggregate('sys_user_has_role');
       ga.addEncodedQuery(q); ga.addAggregate('COUNT'); ga.query();
@@ -4237,13 +4430,21 @@ function auditPrivilegedAccess(summaryOnly) {
 
     // Resolve the selected roles once. Report missing roles
     // separately.
-    var ids = {}, selected = [];
+    function key(n) { return '@' + n.toLowerCase(); }
+    var ids = {}, stored = {}, selected = [];
     var roles = new GlideRecord('sys_user_role');
     roles.addQuery('name', 'IN', powerful.join(','));
     roles.query();
     while (roles.next()) {
       var id = roles.getUniqueValue();
-      ids['@' + roles.getValue('name')] = id;
+      var actual = roles.getValue('name');
+      var k = key(actual);
+      if (stored[k] && ids[k] !== id) {
+        ids[k] = null;
+        continue;
+      }
+      stored[k] = actual;
+      ids[k] = id;
       selected.push(id);
     }
 
@@ -4282,10 +4483,11 @@ function auditPrivilegedAccess(summaryOnly) {
       }
     }
     powerful.forEach(function (name) {
-      var id = ids['@' + name];
+      var id = ids[key(name)];
+      if (id === null) { gap('Ambiguous role: ' + name); return; }
       if (!id) { gap('Role missing or not visible: ' +
         name); return; }
-      row(id, name, 'sys_user_role', 'Grants',
+      row(id, stored[key(name)], 'sys_user_role', 'Grants',
         'total=' + (totals[id] || 0) + '; direct=' + (direct[id] ||
           0) +
         '; inactive=' + (inactive[id] || 0) +
@@ -4309,12 +4511,15 @@ function auditPrivilegedAccess(summaryOnly) {
       var k = '@' + from;
       if (!children[k]) children[k] = [];
       children[k].push(to);
-      if (to === writer)
+      if (to.toLowerCase() === writer)
         row(links.getUniqueValue(), from, 'sys_user_role_contains',
           'Direct parent of scripting role', to);
     }
-    function isPowerful(n) { return powerful.indexOf(n) >= 0 ||
-      /_admin$/.test(n); }
+    var named = {};
+    powerful.forEach(function (n) { named[key(n)] = true; });
+    function isPowerful(n) {
+      return named[key(n)] || /_admin$/i.test(n);
+    }
     function childrenOf(n) { return children['@' + n] || []; }
     // Keep the first path to each powerful role for this starting
     // role.
@@ -4340,6 +4545,7 @@ function auditPrivilegedAccess(summaryOnly) {
       var root = new GlideRecord('sys_user_role');
       if (!root.get('name', name)) { gap('Check starting role: ' +
         name); return; }
+      name = root.getValue('name');
       var paths = powerfulInside(name);
       if (!paths.length) note(name +
         ': no matching contained roles found');
@@ -4370,15 +4576,19 @@ function auditPrivilegedAccess(summaryOnly) {
 }
 ```
 
-**Output and execution.** The three opening counts cover all roles. In detailed mode you also get per-role figures, direct containers of the scripting permission, the first path found from each starting role to each matching powerful role and the relevant group assignments. Each group row identifies its assignment record. Memory use grows with the roles and links examined and the paths held in the cache. A large hierarchy can take time even in summary mode.
+**Output and execution.** Detailed mode (`summaryOnly=false`) logs assignment counts for each role uniquely identified in `powerful`. It lists the roles that directly contain `snc_required_script_writer_permission` and shows the first path from each starting role to each matching role it contains.
 
-**Interpreting the results.** The grant figures count rows in `sys_user_has_role` and include inherited assignments in the totals. The separate active account figure counts distinct users per role, including inherited grants. Someone holding two roles counts once in each. Check actual use separately. With Contextual Security: Role Management V2, a single user-role record can represent several inheritance paths. *Inheritance Count* (`inh_count`) tracks repeated inheritance. Use the *Role Inheritance Map* to investigate an individual user. <a href="#ref-338">[338]</a>
+For group assignments, the script reports a direct match if the assigned role appears in `powerful` or ends in `_admin`. It also reports the first path from that role to each matching role it contains. Messages for the same assignment share its `sys_id`.
 
-The script follows the roles contained in each starting role and in each role assigned to a group. Add any directly assigned role you want to trace to `startRoles`. The `_admin` suffix broadens this search only. The per-role counts use the named list. A role that cannot be found or seen is reported separately from a role with zero assignments. Ask the owner to explain unexpected paths and record the decision. An application team may legitimately administer its own application.
+Summary mode (`summaryOnly=true`) omits these detail rows. It can still name roles in `GAP` messages and when reporting that a starting role contains no matching roles. Both modes report three figures across all roles, regardless of your lists. They count direct user grants, all grants held by inactive users and direct grants held by inactive users. The third count is included in both of the first two. *Group grants examined* counts assignments, so one group can contribute several to the total. Both modes trace and store paths, which can take considerable time and memory in a large hierarchy.
+
+**Interpreting the results.** The user grant counts come from rows in `sys_user_has_role`. The per-role total includes direct and inherited assignments. The separate active account count includes each active user once per role, however they acquired it. Someone holding two roles counts once in each. Check actual use separately. With Contextual Security: Role Management V2, a single user-role record can represent several inheritance paths. *Inheritance Count* (`inh_count`) tracks repeated inheritance. The assignment count can therefore differ from the number of independent paths that grant the role. Use the *Role Inheritance Map* to investigate an individual user. <a href="#ref-338">[338]</a>
+
+The script follows the roles contained in each starting role and in each role assigned to a group. Include any directly assigned role you want to trace in `startRoles`. Only roles in `powerful` receive individual assignment counts. Paths can also lead to roles ending in `_admin` outside that list. A `GAP` for a missing or ambiguous role means the script could not identify it uniquely. A missing count means the script could not establish how many assignments exist. Verify the role name and visibility, then repeat the review. A reported zero means the query returned no matching assignments. If a role relationship or group grant could not be resolved, check its references. Paths through it may be absent. Ask the owner to explain unexpected paths and record the decision. An application team may legitimately administer its own application.
 
 Removing one relationship can leave another path intact. Repeat the review and check effective access after remediation. Examine parent and child groups separately. The script does not reconstruct the group hierarchy or determine every member's effective permissions. <a href="#ref-339">[339]</a>
 
-For `snc_required_script_writer_permission`, check the direct count and review every parent role and direct group grant. Expect the *Conditional Script Writer* group where the tool is in use. Investigate other paths even when the group membership looks right. A role absent from the installed application may account for a gap. <a href="#ref-346">[346]</a> <a href="#ref-351">[351]</a>
+The script always checks which roles directly contain `snc_required_script_writer_permission`. Keep that permission in the second list to see its assignment counts, direct group grants and paths through other roles as well. Expect the *Conditional Script Writer* group where the tool is in use. Investigate other paths even when the group membership looks right. A role absent from the installed application may account for a gap. <a href="#ref-346">[346]</a> <a href="#ref-351">[351]</a>
 
 <div style="page-break-before: always; break-before: page;"></div>
 
@@ -4386,20 +4596,44 @@ For `snc_required_script_writer_permission`, check the direct count and review e
 
 <a id="audit-c5"></a>[Chapter 13](#review-c5) · `auditExecutableFields()`
 
-A custom field on Incident is easy to miss if you only list custom tables. Check the table name and the field name independently.
+**What the script adds.** A server-side script calculates which support rota to display in a custom string field on Incident. Lists of custom tables and *Script* fields both miss it. The audit checks table and column prefixes and looks for calculations, code types, scripted defaults and reference qualifiers. Who can change the rule that chooses the rota?
 
-**Before you run it.** Confirm the prefixes, type names and stored formats for default values and reference qualifiers on your instance. Compare the types with the data-type ACLs used by the Scripting Governance Tool. <a href="#ref-351">[351]</a>
+**Note.** The Appendix C ZIP archive on this book's GitHub release page includes this script as a text file.
+
+**Before you run it.** Verify prefixes, code types, defaults and qualifiers. `auditExecutableFields(false, 'u_');` selects tables or columns beginning with `u_`. The default prefixes are `u_` and `x_`. Like prefixes, `codeTypes` accepts a string or an array and defaults to the list below. Three arguments name columns on `sys_dictionary`. By default, `calculatedField` is `calculated` (*Calculated*), `typeField` is `calculation_type` (*Calculation Type*) and `expressionField` is `calculation` (*Calculation*). The script recognises the English labels *Script* and *Formula* and the corresponding text values. Review other choices manually. Compare the types with the data-type ACLs used by the Scripting Governance Tool. <a href="#ref-351">[351]</a> <a href="#ref-237">[237]</a>
 
 ```javascript
-function auditExecutableFields(summaryOnly) {
+function auditExecutableFields(summaryOnly,
+    prefixes, codeTypes, calculatedField, typeField,
+    expressionField, progressEvery) {
   var start = new Date().getTime(), total = 0, gaps = 0, seenRows = 0;
   var suffix = Math.floor(Math.random() * 1000000);
   var tag = '^auditExecutableFields^' + start + '-' + suffix;
   function note(s) { gs.info(s + tag); }
   function gap(s) { gaps++; note('GAP ' + s); }
+  function blank(x) {
+    return x == null || (typeof x === 'string' && !x.trim());
+  }
+  function list(a, defaults, valid, param, expected) {
+    if (blank(a) || (Array.isArray(a) && !a.length))
+      return defaults;
+    var single = typeof a === 'string';
+    if (single) a = [a];
+    if (!Array.isArray(a))
+      return reject(param, 'a string or an array of strings');
+    var result = [];
+    for (var i = 0; i < a.length; i++) {
+      var item = typeof a[i] === 'string' ? a[i].trim() : '';
+      if (!valid.test(item))
+        return reject(single ? param : param + '[' + i + ']',
+          expected);
+      if (result.indexOf(item) < 0) result.push(item);
+    }
+    return result;
+  }
   function tick() {
-    if (++seenRows % 5000 === 0) note('Progress: ' + seenRows +
-      ' rows');
+    if (++seenRows % progressEvery === 0)
+      note('Progress: ' + seenRows + ' passes');
   }
   function row(id, name, table, check, detail) {
     total++;
@@ -4411,22 +4645,52 @@ function auditExecutableFields(summaryOnly) {
     note(cells.join('^'));
   }
   note('Start');
-  var stopped = false;
+  var stopped = false, invalid = false;
+  function reject(param, expected) {
+    invalid = true;
+    note('Invalid ' + param + '. Expected ' + expected + '.');
+  }
   try { review(); }
   catch (err) {
     stopped = true;
     gap('Check scope and data model.');
   }
   var status = stopped ? 'Stopped early' :
-    (gaps ? 'Review gaps' : 'Finished');
+    invalid ? 'Invalid arguments' : gaps ? 'Review gaps' : 'Finished';
   note('End: ' + status + ', details=' + total + ', gaps=' + gaps +
     ', ms=' + (new Date().getTime() - start));
 
   function review() {
-    var codeTypes = ['script', 'script_client', 'script_plain',
-      'script_server',
+    if (blank(summaryOnly)) summaryOnly = false;
+    if (blank(progressEvery)) progressEvery = 5000;
+    if (typeof summaryOnly !== 'boolean')
+      return reject('summaryOnly', 'true or false');
+    if (typeof progressEvery !== 'number' ||
+        !isFinite(progressEvery) || progressEvery < 1 ||
+        progressEvery % 1)
+      return reject('progressEvery', 'a positive whole number');
+    prefixes = list(prefixes, ['u_', 'x_'], /^[a-zA-Z0-9_]+$/,
+      'prefixes', 'a prefix of letters, digits or underscores');
+    if (!prefixes) return;
+    var fieldName = /^[a-zA-Z0-9_]+$/;
+    codeTypes = list(codeTypes, ['script', 'script_client',
+      'script_plain', 'script_server',
       'email_script', 'html_script', 'html_template', 'xml',
-        'condition_string'];
+      'condition_string'], fieldName, 'codeTypes',
+      'a type name using letters, digits or underscores');
+    if (!codeTypes) return;
+    if (blank(calculatedField)) calculatedField = 'calculated';
+    if (blank(typeField)) typeField = 'calculation_type';
+    if (blank(expressionField)) expressionField = 'calculation';
+    function valid(x) {
+      return typeof x === 'string' && fieldName.test(x);
+    }
+    var format = 'a field name using letters, digits or underscores';
+    if (!valid(calculatedField))
+      return reject('calculatedField', format);
+    if (!valid(typeField)) return reject('typeField', format);
+    if (!valid(expressionField))
+      return reject('expressionField', format);
 
     var d = new GlideRecord('sys_dictionary');
     var a = new GlideRecord('sys_security_acl');
@@ -4437,7 +4701,7 @@ function auditExecutableFields(summaryOnly) {
       !a.isValidField('active') || !a.isValidField('name')) {
       gap('Check dictionary and ACL fields'); return;
     }
-    var writes = {}, inspected = 0, flagged = 0;
+    var writes = {}, inspected = 0, columns = 0, flagged = 0;
     a.addActiveQuery();
     a.addQuery('type.name', 'record');
     a.addQuery('operation', 'write');
@@ -4453,14 +4717,23 @@ function auditExecutableFields(summaryOnly) {
       gap('Dictionary field unavailable: ' + f);
       return false;
     });
-    var q = d.addQuery('name', 'STARTSWITH', 'u_');
-    q.addOrCondition('name', 'STARTSWITH', 'x_');
-    q.addOrCondition('element', 'STARTSWITH', 'u_');
-    q.addOrCondition('element', 'STARTSWITH', 'x_');
+    var hasFlag = d.isValidField(calculatedField);
+    var hasKind = d.isValidField(typeField);
+    var hasExpr = d.isValidField(expressionField);
+    if (!hasFlag) gap('Check calculated fields manually');
+    if (!hasKind) gap('Check calculation types manually');
+    if (!hasExpr) gap('Check calculation contents manually');
+    var unknown = 0;
+    var q = d.addQuery('name', 'STARTSWITH', prefixes[0]);
+    prefixes.forEach(function (p, i) {
+      if (i) q.addOrCondition('name', 'STARTSWITH', p);
+      q.addOrCondition('element', 'STARTSWITH', p);
+    });
     d.query();
     while (d.next()) {
       tick(); inspected++;
       if (!d.getValue('element')) continue;
+      columns++;
       var col = d.getValue('name') + '.' + d.getValue('element');
       var type = d.getValue('internal_type');
       var flags = [];
@@ -4471,23 +4744,48 @@ function auditExecutableFields(summaryOnly) {
         if (/^\s*javascript:/i.test(d.getValue(f) || '')) flags.push(
           f);
       });
+      var on = hasFlag ? d.getValue(calculatedField) : null;
+      var filled = hasExpr &&
+        /\S/.test(d.getValue(expressionField) || '');
+      if (on === '1' || on === 'true') {
+        var raw = hasKind ? d.getValue(typeField) : '';
+        var label = hasKind ? d.getDisplayValue(typeField) : '';
+        var mode = String(raw || '').toLowerCase();
+        if (mode !== 'script' && mode !== 'formula')
+          mode = String(label || '').toLowerCase();
+        if (mode !== 'script' && mode !== 'formula') {
+          mode = 'check type manually';
+          unknown++;
+        }
+        flags.push('Calculation: ' + mode);
+        if (hasExpr && !filled)
+          flags.push('Expression blank or unavailable');
+      } else if (filled && on !== '0' && on !== 'false') {
+        flags.push('Check calculation status and type');
+        unknown++;
+      }
       if (flags.length) {
         flagged++;
         row(d.getUniqueValue(), col, 'sys_dictionary', 'Review',
           flags.join('; '));
       }
     }
-    note('Dictionary rows examined=' + inspected + ', matched=' +
-      flagged);
+    if (unknown) gap('Review calculation metadata: ' + unknown);
+    note('Dictionary rows=' + inspected + ', fields examined=' +
+      columns + ', matched=' + flagged);
   }
 }
 ```
 
-**Output and execution.** One message per matching dictionary entry identifies the field, any matching code type and any scripted default or reference qualifier. The script indexes active field write ACL names in memory before reading the dictionary.
+**Output and execution.** Detailed mode (`summaryOnly=false`) logs each matching dictionary entry's `sys_id`, table, column and reasons for review. These include listed code types, calculations and values of `default_value` or `reference_qual` starting with `javascript:` (ignoring case and leading whitespace). The log gives recognised calculation types and omits expressions.
 
-**Interpreting the results.** A field containing XML may hold ordinary data. Establish how the value is used. For a scripted default, ask who can edit the dictionary entry as well as who can write the resulting value. Check inherited, wildcard and data-type rules and local changes to standard code tables. Use a restricted account and a reversible change suited to the field type. A confirmed write on a test record leaves execution and its identity to be established separately (Chapter 13).
+Summary mode (`summaryOnly=true`) omits individual entries. Both modes index active field write ACL names in memory and count dictionary rows returned, rows with column names and fields flagged.
 
-Use the *Scripting Governance Tool* for membership and automatic assignment, and [Appendix C.4](#audit-c4) for alternative grants. In *Manage Developers*, check permitted file types, *Allow Scripting*, *Delegated Admin* and *Manage Update Set* for each custom application. <a href="#ref-346">[346]</a> <a href="#ref-351">[351]</a>
+A missing dictionary field can prevent the corresponding check. The script reports this separately from calculations whose status or type it cannot establish. One `GAP` message counts those calculations. Use detailed mode to identify the entries. *Expression blank or unavailable* alone does not increase the gap count.
+
+**Interpreting the results.** XML may hold ordinary data. For defaults, qualifiers and calculations, check who can edit the definition as well as the field. Only listed code types get an ACL check. *Exact write ACL found* confirms a rule named `table.column` exists but says nothing about who passes it. Compare the results with the *Calculated* list in Chapter 13 to identify fields outside the selected prefixes. Check dictionary overrides, inherited, wildcard and data-type rules and changes to standard code tables. Use a restricted account and a reversible change suited to the field type. Verify the saved change, then check whether the code runs and under whose identity (Chapter 13).
+
+Use the *Scripting Governance Tool* to check membership and automatic assignment. <a href="#ref-346">[346]</a> <a href="#ref-351">[351]</a> See [Appendix C.4](#audit-c4) for alternative grants. In *Manage Developers*, check permitted file types, *Allow Scripting*, *Delegated Admin* and *Manage Update Set* for each custom application. <a href="#ref-40">[40]</a>
 
 <div style="page-break-before: always; break-before: page;"></div>
 
@@ -4495,20 +4793,25 @@ Use the *Scripting Governance Tool* for membership and automatic assignment, and
 
 <a id="audit-c6"></a>[Chapter 15](#review-c6) · `auditHardCodedSecrets()`
 
-Locate possible credentials in code and system properties without copying the matching text into a report.
+**What the script adds.** A team moves an integration to a credential record and removes the old password from the Script Include. A Scheduled Script Execution used during the migration still contains a copy. The script examines selected source fields in five tables, together with system property names and values in `sys_properties`. It can flag the forgotten job without copying the matching text into the log. Chapter 15 covers copies in external applications.
 
-**Before you run it.** Confirm the source tables, property types and credential formats in scope. Consider REST message headers, flow inputs and custom configuration tables when planning the review.
+**Note.** The Appendix C ZIP archive on this book's GitHub release page includes this script as a text file.
+
+**Before you run it.** Confirm which of the six sources, property types and credential formats the script covers. Consider REST message headers, flow inputs and custom configuration tables when planning the wider review. The six sources are fixed. The only arguments are `summaryOnly` and `progressEvery`. For more frequent progress messages, use `auditHardCodedSecrets(true, 1000);`. Here `true` selects summary mode and `1000` sets the interval in records read across the six sources.
 
 ```javascript
-function auditHardCodedSecrets(summaryOnly) {
+function auditHardCodedSecrets(summaryOnly, progressEvery) {
   var start = new Date().getTime(), total = 0, gaps = 0, seenRows = 0;
   var suffix = Math.floor(Math.random() * 1000000);
   var tag = '^auditHardCodedSecrets^' + start + '-' + suffix;
   function note(s) { gs.info(s + tag); }
   function gap(s) { gaps++; note('GAP ' + s); }
+  function blank(x) {
+    return x == null || (typeof x === 'string' && !x.trim());
+  }
   function tick() {
-    if (++seenRows % 5000 === 0) note('Progress: ' + seenRows +
-      ' rows');
+    if (++seenRows % progressEvery === 0)
+      note('Progress: ' + seenRows + ' passes');
   }
   function row(id, name, table, check, detail) {
     total++;
@@ -4520,18 +4823,30 @@ function auditHardCodedSecrets(summaryOnly) {
     note(cells.join('^'));
   }
   note('Start');
-  var stopped = false;
+  var stopped = false, invalid = false;
+  function reject(param, expected) {
+    invalid = true;
+    note('Invalid ' + param + '. Expected ' + expected + '.');
+  }
   try { review(); }
   catch (err) {
     stopped = true;
     gap('Check scope and data model.');
   }
   var status = stopped ? 'Stopped early' :
-    (gaps ? 'Review gaps' : 'Finished');
+    invalid ? 'Invalid arguments' : gaps ? 'Review gaps' : 'Finished';
   note('End: ' + status + ', details=' + total + ', gaps=' + gaps +
     ', ms=' + (new Date().getTime() - start));
 
   function review() {
+    if (blank(summaryOnly)) summaryOnly = false;
+    if (blank(progressEvery)) progressEvery = 5000;
+    if (typeof summaryOnly !== 'boolean')
+      return reject('summaryOnly', 'true or false');
+    if (typeof progressEvery !== 'number' ||
+        !isFinite(progressEvery) || progressEvery < 1 ||
+        progressEvery % 1)
+      return reject('progressEvery', 'a positive whole number');
     var patterns = [
       new RegExp('(api[_-]?key|client[_-]?secret|secret|' +
         'token|passw(or)?d)\\s*[:=]\\s*[\'"][^\'"\\s]{8,}[\'"]', 'i'),
@@ -4598,30 +4913,46 @@ function auditHardCodedSecrets(summaryOnly) {
 }
 ```
 
-**Output and execution.** One message per candidate gives the record ID, table, field and first matching category or property-name flag. The name column is deliberately blank. Check the separate coverage messages for each source. Reading large script tables can take time.
+**Output and execution.** In detailed mode (`summaryOnly=false`), the script writes one system log message per matching record with its `sys_id`, table, field and reason for review. If a populated property's name suggests a secret, that takes precedence. Otherwise the script reports the first pattern in the list that matches anywhere in the text. It leaves the name column blank and omits the matching value.
 
-**Interpreting the results.** Review each candidate in place. The report omits matched values and excludes properties of type `password` or `password2`. Check any gaps in coverage, including an unexpected count of zero. Test values and variable names can produce false positives. Encoded or split credentials can escape detection. Treat a confirmed live credential as exposed to anyone who could read the record. Follow your incident process to revoke or rotate it at the source, replace it and review its use.
+Summary mode (`summaryOnly=true`) omits those individual messages. In both modes, `details` counts matching records found across the six sources, including matches recorded before an interruption. Check the coverage messages to see which searches completed. Each *Coverage* message gives the number of records examined in one source. A `GAP` in its place means a table or required field was unavailable or the search stopped part-way through. Check the named source and any count of rows completed. Reading large script tables can take time in either mode.
+
+**Interpreting the results.** Review each candidate in place. The script excludes properties of type `password` or `password2`. If a source shows `examined=0` when you expected records, check the exclusions and which records were visible. Test values and variable names can produce false positives. Encoded or split credentials can escape detection. Treat a confirmed live credential as exposed to anyone who could read the record. Follow your incident process to revoke or rotate it at the source, replace it and review its use.
 
 <div style="page-break-before: always; break-before: page;"></div>
 
-### C.7 MID Server identities and ECC Queue access
+### C.7 MID Server account and identity reconciliation
 
 <a id="audit-c7"></a>[Chapter 16](#review-c7) · `auditMIDServers()`
 
-Compare MID Server usernames with the accounts holding `mid_server`. Then review the rules governing creation and modification of queue records.
+**What the script adds.** You have ten MID Servers. C.4 in detailed mode with `mid_server` in the second role list shows ten role holders, all active. Do the usernames match?
 
-**Before you run it.** Confirm that `ecc_agent.user_name` contains the login name on your instance. Use the dashboard to verify each association. Set `searchCode` to `true` to include the optional source search. <a href="#ref-349">[349]</a>
+Nine MID Servers share one account. The tenth uses a second account. That leaves eight role holders with no visible association with a MID Server. On three of those accounts, the *Web service access only* box is unticked. Check whether they can sign in interactively.
+
+Start with the *MID Server dashboard* and review existing issues. ServiceNow creates an issue when two or more MID Servers are *Up* at the same time and logged in as the same user. <a href="#ref-97">[97]</a> <a href="#ref-349">[349]</a>
+
+What about the eight accounts left over? The script checks role holders against configured usernames even on servers that are down.
+
+**Note.** The Appendix C ZIP archive on this book's GitHub release page includes this script as a text file.
+
+**Before you run it.** Confirm that `ecc_agent.user_name` holds the login name. Matching usernames alone cannot establish the acting user. Before changing a grant, verify the association. For mTLS, check the client certificate's user mapping. For IPKI, check the JWT's `sub` claim and the applicable authorisation policy. <a href="#ref-98">[98]</a> <a href="#ref-371">[371]</a> <a href="#ref-372">[372]</a>
+
+Use `auditMIDServers(false, false);` to hide usernames in detailed mode. The script still compares them and logs record IDs and server names.
 
 ```javascript
-function auditMIDServers(summaryOnly) {
+function auditMIDServers(summaryOnly,
+    showUsernames, progressEvery) {
   var start = new Date().getTime(), total = 0, gaps = 0, seenRows = 0;
   var suffix = Math.floor(Math.random() * 1000000);
   var tag = '^auditMIDServers^' + start + '-' + suffix;
   function note(s) { gs.info(s + tag); }
   function gap(s) { gaps++; note('GAP ' + s); }
+  function blank(x) {
+    return x == null || (typeof x === 'string' && !x.trim());
+  }
   function tick() {
-    if (++seenRows % 5000 === 0) note('Progress: ' + seenRows +
-      ' rows');
+    if (++seenRows % progressEvery === 0)
+      note('Progress: ' + seenRows + ' passes');
   }
   function row(id, name, table, check, detail) {
     total++;
@@ -4633,21 +4964,35 @@ function auditMIDServers(summaryOnly) {
     note(cells.join('^'));
   }
   note('Start');
-  var stopped = false;
+  var stopped = false, invalid = false;
+  function reject(param, expected) {
+    invalid = true;
+    note('Invalid ' + param + '. Expected ' + expected + '.');
+  }
   try { review(); }
   catch (err) {
     stopped = true;
     gap('Check scope and data model.');
   }
   var status = stopped ? 'Stopped early' :
-    (gaps ? 'Review gaps' : 'Finished');
+    invalid ? 'Invalid arguments' : gaps ? 'Review gaps' : 'Finished';
   note('End: ' + status + ', details=' + total + ', gaps=' + gaps +
     ', ms=' + (new Date().getTime() - start));
 
   function review() {
-    // Optional wider review of four source tables.
-    var searchCode = false;
+    if (blank(summaryOnly)) summaryOnly = false;
+    if (blank(progressEvery)) progressEvery = 5000;
+    if (typeof summaryOnly !== 'boolean')
+      return reject('summaryOnly', 'true or false');
+    if (typeof progressEvery !== 'number' ||
+        !isFinite(progressEvery) || progressEvery < 1 ||
+        progressEvery % 1)
+      return reject('progressEvery', 'a positive whole number');
+    if (blank(showUsernames)) showUsernames = true;
+    if (typeof showUsernames !== 'boolean')
+      return reject('showUsernames', 'true or false');
     var agents = {}, seen = {}, count = 0, linked = 0;
+    var holders = {}, first = {}, unresolved = 0;
     var a = new GlideRecord('ecc_agent');
     if (a.isValid() && a.isValidField('user_name')) {
       a.query();
@@ -4656,11 +5001,14 @@ function auditMIDServers(summaryOnly) {
         var name = a.getValue('user_name') || '';
         if (name) {
           linked++;
+          if (!agents['@' + name])
+            first['@' + name] = a.getUniqueValue();
           agents['@' + name] = (agents['@' + name] || 0) + 1;
         } else gap('Check username on MID Server ' + a.getUniqueValue(
           ));
         row(a.getUniqueValue(), a.getValue('name'), 'ecc_agent',
-          'Configured username', name || '(unavailable)');
+          'Configured username', !name ? '(unavailable)' :
+            (showUsernames ? name : '(omitted)'));
       }
       if (!count) gap('No visible MID Servers');
     } else gap(
@@ -4681,89 +5029,47 @@ function auditMIDServers(summaryOnly) {
       }
       users++;
       var user = u.getValue('user_name'), key = '@' + user;
+      holders[key] = true;
       var matches = agents[key] || 0;
       var status = matches > 1 ? 'Shared username' : matches ?
         'One visible match' :
         (linked ? 'No visible match' : 'Association unknown');
       var web = u.getValue('web_service_access_only');
       if (web == null) gap('Web service setting unavailable: ' + uid);
-      row(uid, user, 'sys_user', status, 'servers=' + (linked ?
+      row(uid, showUsernames ? user : '', 'sys_user', status,
+        'servers=' + (linked ?
         matches : '?') +
         '; active=' + u.getValue('active') + '; web service only=' +
           web);
     }
     if (!users) gap('No visible accounts with mid_server');
+    for (var k in agents) {
+      if (!Object.prototype.hasOwnProperty.call(agents, k))
+        continue;
+      if (holders[k]) continue;
+      unresolved++;
+      row(agents[k] === 1 ? first[k] : '',
+        showUsernames ? k.slice(1) : '',
+        'ecc_agent', 'Unresolved username',
+        'No visible role holder; servers=' + agents[k]);
+    }
+    if (unresolved)
+      gap('Unresolved configured usernames=' + unresolved);
     note('MID Servers with usernames=' + linked + ', role holders=' +
       users);
-
-    var acl = new GlideRecord('sys_security_acl');
-    var ar = new GlideRecord('sys_security_acl_role');
-    if (!acl.isValid() || !ar.isValid() || !ar.isValidField(
-      'sys_security_acl') ||
-      !ar.isValidField('sys_user_role')) {
-      gap('ACL or role links unavailable'); return;
-    }
-    acl.addActiveQuery();
-    acl.addQuery('type.name', 'record');
-    acl.addQuery('name', 'ecc_queue').addOrCondition(
-      'name', 'STARTSWITH', 'ecc_queue.');
-    acl.addQuery('operation', 'IN', 'create,write');
-    acl.query();
-    var rules = [], keys = [], roles = {};
-    while (acl.next()) {
-      tick();
-      var id = acl.getUniqueValue();
-      keys.push(id);
-      rules.push([id, acl.getValue('name'), acl.getDisplayValue(
-        'operation')]);
-      roles[id] = [];
-    }
-    if (keys.length) {
-      ar.addQuery('sys_security_acl', 'IN', keys.join(','));
-      ar.query();
-      while (ar.next()) {
-        tick();
-        roles[ar.getValue('sys_security_acl')].push(
-          ar.getDisplayValue('sys_user_role'));
-      }
-    }
-    rules.forEach(function (rule) {
-      var level = rule[1] === 'ecc_queue' ? 'Table' : 'Field';
-      row(rule[0], rule[1], 'sys_security_acl', level + ' ' + rule[2],
-        roles[rule[0]].join(', ') || '(no visible roles)');
-    });
-    note('Exact and field ACLs=' + rules.length);
-    if (!searchCode) { note('Optional source search off'); return; }
-    // 6. Code that refers to the ECC Queue.
-    [['sys_script_include', 'script'], ['sys_script', 'script'], [
-      'sys_ui_action', 'script'],
-    ['sys_ws_operation', 'operation_script']].forEach(function (s) {
-      var gr = new GlideRecord(s[0]);
-      if (!gr.isValid() || !gr.isValidField(s[1])) {
-        gap('Source unavailable: ' + s[0] + '.' + s[1]);
-        return;
-      }
-      gr.addQuery(s[1], 'CONTAINS', 'ecc_queue');
-      gr.query();
-      var hits = 0;
-      while (gr.next()) {
-        tick(); hits++;
-        row(gr.getUniqueValue(), gr.getDisplayValue(), s[0],
-          'Queue reference', s[1]);
-      }
-      note(s[0] + ': references=' + hits);
-    });
   }
 }
 ```
 
-**Output and execution.** If the username field is available, each visible MID Server has its own message. Each resolved account, candidate ACL and optional code match also has a separate message. Searching the source tables can take longer than the account review.
+**Output and execution.** Detailed mode (`summaryOnly=false`) logs each visible MID Server's `sys_id`, name and, by default, username when the username field is available. Each identifiable `mid_server` role holder gets a row showing active status, *Web service access only* and the number of exact, case-sensitive username matches. If no server username is visible, *Association unknown* (`servers=?`) means the comparison was impossible.
 
-**Interpreting the results.** A shared username or an account without a visible match needs checking against the actual configuration. Missing usernames, differences in spelling and limited visibility can affect the comparison. Check each account's other roles. For each ACL, check the decision type, conditions, scripts and security attributes. Include inherited and wildcard rules when determining effective access. An empty role list alone does not establish access.
+Summary mode (`summaryOnly=true`) omits individual rows. Both modes count servers with usernames and distinct role holders identified. A `GAP` can indicate a missing username, an unavailable account or setting, or configured names the script could not match. Check the relevant server and user records.
 
-The optional text search covers four sources, including out-of-the-box code. A reference to `ecc_queue` may be a read or a comment. Trace actual writes, especially where user input enters a payload or a broad role can initiate the operation.
+With all records and settings available, the ten servers and ten role holders in the example above produce `End: Finished, details=20, gaps=0`. The shared username and the eight role holders with no visible match warrant review. Neither result increases the gap count.
 
-Step 2 in Chapter 16 tests record creation only. Before that test, check the proposed agent name against the MID Server list and ensure it matches no MID Server.
+**Interpreting the results.** *No visible match* means a role holder lacks a matching server. *Unresolved username* means a configured name lacks a visible role holder. If any names are unresolved, one `GAP` message gives their total. Each detail row for an unresolved name gives the server count and, for a single server, its `sys_id`. For shared names, check the server rows. Hidden names can make equal counts indistinguishable. Verify spelling, case, visibility and the authenticated user's effective roles.
+
+Chapter 16 covers ECC Queue ACLs and code. Step 2 under *How to test it* tests record creation only. First confirm that no MID Server matches the proposed agent name.
 
 <div style="page-break-before: always; break-before: page;"></div>
 
@@ -4771,20 +5077,43 @@ Step 2 in Chapter 16 tests record creation only. Before that test, check the pro
 
 <a id="audit-c8"></a>[Chapter 23](#review-c8) · `auditDevelopmentAccountChanges()`
 
-Which application files did a development account last save, and what deserves review in the current version? Include dedicated AI development accounts, deployment accounts and other automation identities as appropriate.
+**What the script adds.** A filtered list of application files (`sys_metadata`) shows forty files last updated by a build account on Friday. For each file, the script uses its class and `sys_id` to retrieve the record from the corresponding table. It flags patterns in the current source to help you decide which files to review first. A line flagged on Friday may already have been there on Thursday. Check the version history to see what changed. Include dedicated AI development accounts, deployment accounts and other automation identities as appropriate.
 
-**Before you run it.** Replace the example usernames with your own and adjust the 30-day review period.
+**Note.** The Appendix C ZIP archive on this book's GitHub release page includes this script as a text file.
+
+**Before you run it.** Pass one login name or an array of login names, followed by the review period in days. For example, `auditDevelopmentAccountChanges(false, 'build', 7);` covers the preceding seven days. For two accounts, replace `'build'` with `['build', 'deploy']`. The script counts back from the time it runs, using UTC. <a href="#ref-374">[374]</a> Substitute your own login names. The defaults are the two example accounts below and 30 days. Check *Updated by* on the application file. *Created by* in the *Versions* list refers to the version record.
 
 ```javascript
-function auditDevelopmentAccountChanges(summaryOnly) {
+function auditDevelopmentAccountChanges(summaryOnly,
+    accounts, days, progressEvery) {
   var start = new Date().getTime(), total = 0, gaps = 0, seenRows = 0;
   var suffix = Math.floor(Math.random() * 1000000);
   var tag = '^auditDevelopmentAccountChanges^' + start + '-' + suffix;
   function note(s) { gs.info(s + tag); }
   function gap(s) { gaps++; note('GAP ' + s); }
+  function blank(x) {
+    return x == null || (typeof x === 'string' && !x.trim());
+  }
+  function list(a, defaults, valid, param, expected) {
+    if (blank(a) || (Array.isArray(a) && !a.length))
+      return defaults;
+    var single = typeof a === 'string';
+    if (single) a = [a];
+    if (!Array.isArray(a))
+      return reject(param, 'a string or an array of strings');
+    var result = [];
+    for (var i = 0; i < a.length; i++) {
+      var item = typeof a[i] === 'string' ? a[i].trim() : '';
+      if (!valid.test(item))
+        return reject(single ? param : param + '[' + i + ']',
+          expected);
+      if (result.indexOf(item) < 0) result.push(item);
+    }
+    return result;
+  }
   function tick() {
-    if (++seenRows % 5000 === 0) note('Progress: ' + seenRows +
-      ' rows');
+    if (++seenRows % progressEvery === 0)
+      note('Progress: ' + seenRows + ' passes');
   }
   function row(id, name, table, check, detail) {
     total++;
@@ -4796,22 +5125,37 @@ function auditDevelopmentAccountChanges(summaryOnly) {
     note(cells.join('^'));
   }
   note('Start');
-  var stopped = false;
+  var stopped = false, invalid = false;
+  function reject(param, expected) {
+    invalid = true;
+    note('Invalid ' + param + '. Expected ' + expected + '.');
+  }
   try { review(); }
   catch (err) {
     stopped = true;
     gap('Check scope and data model.');
   }
   var status = stopped ? 'Stopped early' :
-    (gaps ? 'Review gaps' : 'Finished');
+    invalid ? 'Invalid arguments' : gaps ? 'Review gaps' : 'Finished';
   note('End: ' + status + ', details=' + total + ', gaps=' + gaps +
     ', ms=' + (new Date().getTime() - start));
-
   function review() {
-    // development account names
-    var accounts = ['x_build_agent_dev', 'coding.agent.dev'];
-    var days = 30;
-
+    if (blank(summaryOnly)) summaryOnly = false;
+    if (blank(progressEvery)) progressEvery = 5000;
+    if (typeof summaryOnly !== 'boolean')
+      return reject('summaryOnly', 'true or false');
+    if (typeof progressEvery !== 'number' ||
+        !isFinite(progressEvery) || progressEvery < 1 ||
+        progressEvery % 1)
+      return reject('progressEvery', 'a positive whole number');
+    accounts = list(accounts, ['x_build_agent_dev',
+      'coding.agent.dev'], /^[^,\s^]+$/, 'accounts',
+      'a login name without spaces, commas or carets');
+    if (!accounts) return;
+    if (blank(days)) days = 30;
+    if (typeof days !== 'number' || !isFinite(days) ||
+        days < 1 || days % 1 || days > 2147483647)
+      return reject('days', 'a whole number from 1 to 2147483647');
     var checks = [
       { re: /new\s+GlideRecord\s*\(/, why: 'plain GlideRecord' },
       { re: /addEncodedQuery\s*\(/, why: 'addEncodedQuery' },
@@ -4826,17 +5170,15 @@ function auditDevelopmentAccountChanges(summaryOnly) {
     ];
     var codeFields = ['script', 'html', 'client_script',
       'processing_script', 'xml', 'operation_script'];
-
     var since = new GlideDateTime();
     since.addDaysUTC(-days);
-
     var m = new GlideRecord('sys_metadata');
     // last updater only, not complete history
     m.addQuery('sys_updated_by', 'IN', accounts.join(','));
     m.addQuery('sys_updated_on', '>=', since);
     m.orderBy('sys_class_name');
     m.query();
-    var files = 0, incomplete = 0;
+    var files = 0, examined = 0, unlisted = 0, incomplete = 0;
     while (m.next()) {
       tick(); files++;
       var cls = m.getValue('sys_class_name'), id = m.getUniqueValue();
@@ -4865,26 +5207,43 @@ function auditDevelopmentAccountChanges(summaryOnly) {
             'No matching patterns';
         }
       } catch (err) { status = 'Read error'; }
-      if (status === 'Read error' || status ===
-        'Record unavailable' ||
-        status === 'No source text available') incomplete++;
+      if (status === 'No listed source fields') unlisted++;
+      else if (status === 'Read error' ||
+          status === 'Record unavailable' ||
+          status === 'No source text available') incomplete++;
+      else examined++;
       row(id, m.getDisplayValue(), cls || 'sys_metadata', status,
         m.getValue('sys_updated_by') + ' on ' + m.getValue(
           'sys_updated_on') +
-        '; fields inspected=' + checked + '; ' + flags.join('; '));
+        '; non-empty fields examined=' + checked +
+        (flags.length ? '; ' + flags.join('; ') : ''));
     }
-    note('Application files=' + files);
+    note('Files selected=' + files + ', source examined=' +
+      examined + ', no listed source fields=' + unlisted +
+      ', coverage check needed=' + incomplete);
     if (incomplete) gap('Files requiring a coverage check=' +
       incomplete);
   }
 }
 ```
 
-**Output and execution.** In detailed mode, one message per application file gives its class, last updater, update time, inspection status and any matching fields. The script reopens each record in its own table. Start with a short period if the account makes frequent deployments.
+**Output and execution.** In detailed mode (`summaryOnly=false`), the script writes one message to the system log for each selected application file. It gives the file's `sys_id`, display value, class, last updater, update time and inspection status. It also lists the number of non-empty source fields examined and any matching fields and patterns. Summary mode (`summaryOnly=true`) omits these individual messages.
 
-**Interpreting the results.** One gap message can cover several files. The count inside it includes unavailable records, read errors and files with recognised fields but no readable source text. Files with none of the listed fields fall outside that count. Review file statuses in detailed mode even when the gap count is zero. The report omits the matching source text. Reading a parameter is normal, and plain `GlideRecord` may suit a narrowly authorised operation. Check whether automation, stored data, scheduled jobs or integrations can reach the code indirectly.
+In either mode, the script performs an additional database lookup for each file whose table is available. For example, it retrieves a Client Script from `sys_script_client` and checks its *Script* field. For Script Includes, it also flags records where *Client callable* is selected, independently of any patterns found in the source text. Start with a shorter review period if the account made frequent deployments.
 
-A later edit can replace the last updater. Check version history and deployment records before attributing a change. Where the tool uses a developer's account, review the relevant application or update set with the developer. The `sys_metadata` search covers application files. Investigate data changes and other configuration separately. <a href="#ref-350">[350]</a>
+Both modes report the total number of files selected and divide them into three groups.
+
+- *Source examined* counts files where the script read at least one non-empty source field without encountering a read error.
+- *No listed source fields* counts files whose tables have none of the fields in `codeFields`.
+- *Coverage check needed* counts files where the script could not retrieve the record, encountered a read error or found no text in the listed fields. A read error puts the file in this group even if the script had already examined some fields.
+
+Of the forty files in the opening example, suppose the script examined the source of twenty-five, found ten with none of the listed fields and could not fully examine five. Those five files account for a single gap. In either mode the final message begins `End: Review gaps, details=40, gaps=1`.
+
+**Interpreting the results.** A coverage check means finding out why the script could not complete its review of a file. One `GAP` message gives the combined count for the third group if it contains any files. Use detailed mode to identify them. Check whether the record is still available, whether you can read it and which fields hold its source. Files in the second group do not trigger a gap. A run can therefore finish with zero gaps even if the script examined no source text.
+
+The log identifies matching patterns without reproducing the source text. A match alone does not establish a security issue. Read the surrounding code to see whether the operation is appropriate and the necessary authorisation checks are in place. Consider whether automation, stored data, scheduled jobs or integrations can reach the code indirectly.
+
+The script selects only application files whose most recent update was made during the review period by a user listed in the `accounts` parameter. Compare the relevant file versions and check the deployment records before attributing a change. <a href="#ref-350">[350]</a> If a tool uses a developer's account, review the relevant application or update set with the developer, if possible. The `sys_metadata` search covers application files. <a href="#ref-375">[375]</a> Data changes and other configuration changes must be investigated separately.
 
 ## Glossary
 
@@ -4942,7 +5301,7 @@ A later edit can replace the last updater. Check version history and deployment 
 
 **DoS** (*denial of service*): Making a system unavailable, for example with expensive queries.
 
-**ECC** (*External Communication Channel*): The ECC queue (`ecc_queue`), through which the instance gives MID Servers work and receives results. In a cryptographic context, ECC also means elliptic-curve cryptography.
+**ECC** (*External Communication Channel*): The ECC Queue (`ecc_queue`), through which the instance gives MID Servers work and receives results. In a cryptographic context, ECC also means elliptic-curve cryptography.
 
 **EIF**: Event Integration Facility, an event format.
 
@@ -4977,6 +5336,8 @@ A later edit can replace the last updater. Check version history and deployment 
 **IdP** (*identity provider*): The system that authenticates users, such as Microsoft Entra ID or Okta.
 
 **IP** (*Internet Protocol*): An IP address is a device's network address; inbound IP access control restricts where the instance can be reached from.
+
+**IPKI** (*Instance PKI*): ServiceNow's instance public key infrastructure. The instance issues a certificate to the MID Server. The MID Server signs a JWT with the associated private key, and the instance identifies the acting user from the token's `sub` claim. <a href="#ref-372">[372]</a>
 
 **IRM**: integrated risk management.
 
@@ -5038,9 +5399,13 @@ A later edit can replace the last updater. Check version history and deployment 
 
 **OS**: operating system.
 
+**OWASP**: Open Worldwide Application Security Project. <a href="#ref-368">[368]</a>
+
 **PDI**: personal developer instance.
 
 **PII** (*personally identifiable information*).
+
+**PKI** (*public key infrastructure*): The arrangements for issuing, managing and revoking certificates that bind public keys to identities. <a href="#ref-98">[98]</a>
 
 **PQC** (*post-quantum cryptography*): Algorithms designed to resist attack by large quantum computers.
 
@@ -5084,11 +5449,15 @@ A later edit can replace the last updater. Check version history and deployment 
 
 **STAR** (*situation, task, action, result*): A structure for behavioural interview answers.
 
+**SVG** (*Scalable Vector Graphics*): An XML-based format for graphics. <a href="#ref-369">[369]</a>
+
 **TLS**: Transport Layer Security.
 
 **UDP**: User Datagram Protocol.
 
 **UI** (*user interface*).
+
+**URI** (*Uniform Resource Identifier*): A string that identifies a resource. A URL is one kind of URI. <a href="#ref-367">[367]</a>
 
 **URL**: uniform resource locator.
 
@@ -5122,7 +5491,7 @@ A later edit can replace the last updater. Check version history and deployment 
 
 **Confused deputy**: A service that uses its own authority on behalf of a caller without establishing whether that caller is entitled to the operation.
 
-**Credential access protection**: The MID Server control that lets only digitally signed MID Server Script Includes retrieve credentials; audit mode by default.
+**Credential access protection**: In enforcement mode, only digitally signed MID Server Script Includes can use the restricted Java packages that retrieve Discovery credentials. Audit mode is the documented default. Verify enforcement separately. <a href="#ref-95">[95]</a>
 
 **Cryptographic specification**: The KMF component that defines cryptographic parameters such as purpose, algorithm, key size, operation mode and key origin. The cryptographic keys themselves are managed separately. <a href="#ref-09">[9]</a>
 
@@ -5138,7 +5507,7 @@ A later edit can replace the last updater. Check version history and deployment 
 
 **Dynamic user**: AI agent execution identity derived from the invoking user; downstream tools and other contexts can have distinct privileges.
 
-**ECC queue output record**: A message addressed to an external agent. Its effect depends on the destination, topic, available handler and applicable controls. <a href="#ref-95">[95]</a>
+**ECC Queue output record**: A message addressed to an external agent. Its effect depends on the destination, topic, available handler and applicable controls. <a href="#ref-95">[95]</a>
 
 **Empty ACL**: ACL without roles, conditions, scripts or security attributes. Historically, an empty ACL could grant access; on Xanadu and later it cannot itself grant access. Other eligible Allow-If rules may still grant permission; distinguish an empty rule from an absent rule.
 
@@ -5200,7 +5569,7 @@ A later edit can replace the last updater. Check version history and deployment 
 
 **Security data filter**: See SDF.
 
-**Self-preference bias**: The tendency of an AI model to rate its own output higher than equally good output from others; a reason to review AI code with a different model.
+**Self-preference bias**: An AI evaluator may score its own output more highly than equally good work from others. A second reviewer can still miss the same error. <a href="#ref-87">[87]</a>
 
 **Session token (`g_ck`)**: The per-session token that classic ServiceNow pages give their own scripts; sent in the `X-UserToken` header, it lets a script call the instance's REST APIs as the signed-in user.
 
@@ -6312,6 +6681,48 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 **<span id="ref-361">[361]</span>** ServiceNow documentation: *Operators available for filters and queries*.  
 <https://www.servicenow.com/docs/r/platform-user-interface/r_OpAvailableFiltersQueries.html>
 
+**<span id="ref-362">[362]</span>** OWASP: *Logging Cheat Sheet*.  
+<https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html>
+
+**<span id="ref-363">[363]</span>** ServiceNow documentation: *Log Export Service release notes*.  
+<https://www.servicenow.com/docs/r/store-release-notes/store-platcap-rn-log-export-service.html>
+
+**<span id="ref-364">[364]</span>** IETF: *RFC 3416, Version 2 of the Protocol Operations for the Simple Network Management Protocol (SNMP), section 4.2.6, The SNMPv2-Trap-PDU*.  
+<https://www.rfc-editor.org/rfc/rfc3416.html#section-4.2.6>
+
+**<span id="ref-365">[365]</span>** IETF: *RFC 8085, UDP Usage Guidelines, section 3.3, Reliability Guidelines*.  
+<https://www.rfc-editor.org/rfc/rfc8085.html#section-3.3>
+
+**<span id="ref-366">[366]</span>** OWASP: *Cross Site Scripting (XSS)*.  
+<https://owasp.org/www-community/attacks/xss/>
+
+**<span id="ref-367">[367]</span>** IETF: *RFC 3986, Uniform Resource Identifier (URI): Generic Syntax*.  
+<https://www.rfc-editor.org/rfc/rfc3986.html>
+
+**<span id="ref-368">[368]</span>** OWASP: *About the OWASP Foundation*.  
+<https://owasp.org/about/>
+
+**<span id="ref-369">[369]</span>** W3C: *Scalable Vector Graphics (SVG) 2*.  
+<https://www.w3.org/TR/SVG2/>
+
+**<span id="ref-370">[370]</span>** ServiceNow documentation: *Supported code search file types*.  
+<https://www.servicenow.com/docs/r/application-development/servicenow-studio-classic/sn-studio-file-types.html>
+
+**<span id="ref-371">[371]</span>** ServiceNow documentation: *MID Server authentication methods comparison*.  
+<https://www.servicenow.com/docs/r/servicenow-platform/mid-server/mid-server-authentication-comparison.html>
+
+**<span id="ref-372">[372]</span>** ServiceNow documentation: *MID Server IPKI authentication*.  
+<https://www.servicenow.com/docs/r/servicenow-platform/mid-server/mid-server-ipki-authentication.html>
+
+**<span id="ref-373">[373]</span>** ServiceNow documentation: *GlideSystem - Scoped*.  
+<https://www.servicenow.com/docs/r/api-reference/server-api-reference/c_GlideSystemScopedAPI.html>
+
+**<span id="ref-374">[374]</span>** ServiceNow documentation: *GlideDateTime - Global*.  
+<https://www.servicenow.com/docs/r/api-reference/server-api-reference/c_GlideDateTimeAPI.html>
+
+**<span id="ref-375">[375]</span>** ServiceNow documentation: *Application files*.  
+<https://www.servicenow.com/docs/r/application-development/c_ApplicationFiles.html>
+
 **Further reading by topic**
 
 - ServiceNow documentation and Support on Service Portal client APIs, historical client-side GlideRecord behaviour and ACL debugging. <a href="#ref-308">[308]</a> <a href="#ref-309">[309]</a> <a href="#ref-310">[310]</a>
@@ -6372,9 +6783,9 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 - Pillar Security, "Rules File Backdoor" research on hidden instructions in AI coding assistant rules files (2025). <a href="#ref-88">[88]</a>
 - ServiceNow documentation on Build Agent (including the guidance to validate results rigorously and maintain human oversight), ServiceNow Studio and the ServiceNow IDE, the ServiceNow SDK, and the Automated Test Framework; ServiceNow press release "Build Agent now works inside every major AI coding tool, governed by default" (May 2026). <a href="#ref-89">[89]</a> <a href="#ref-90">[90]</a> <a href="#ref-91">[91]</a> <a href="#ref-92">[92]</a> <a href="#ref-93">[93]</a> <a href="#ref-94">[94]</a> <a href="#ref-229">[229]</a>
 
-**MID Servers and the ECC queue**
+**MID Servers and the ECC Queue**
 
-- ServiceNow documentation: "MID Server ECC Queue" (including its security considerations: no full JavaScript sandbox, credential access protection in audit mode, the ECC firewall in `boot-config.yaml`, code signing, containerisation and OS controls, HTTP-probe SSRF and WMI guidance), preparing network connections for MID Servers, creating the MID Server user and the `mid_server` role, MID Server mutual authentication, MID Server certificate check policies, and operating-system security for `config.xml`. <a href="#ref-95">[95]</a> <a href="#ref-96">[96]</a> <a href="#ref-97">[97]</a> <a href="#ref-98">[98]</a> <a href="#ref-99">[99]</a> <a href="#ref-100">[100]</a> <a href="#ref-224">[224]</a>
+- ServiceNow documentation: "MID Server ECC Queue" (including its security considerations: no full JavaScript sandbox, credential access protection in audit mode, the ECC firewall in `boot-config.yaml`, code signing, containerisation and OS controls, HTTP-probe SSRF and WMI guidance), preparing network connections for MID Servers, creating the MID Server user and the `mid_server` role, the differences between basic authentication, mutual TLS and IPKI, MID Server certificate check policies, and operating-system security for `config.xml`. <a href="#ref-95">[95]</a> <a href="#ref-96">[96]</a> <a href="#ref-97">[97]</a> <a href="#ref-98">[98]</a> <a href="#ref-99">[99]</a> <a href="#ref-100">[100]</a> <a href="#ref-224">[224]</a> <a href="#ref-371">[371]</a> <a href="#ref-372">[372]</a>
 - ServiceNow documentation on MID Server extensions: the [SNMP trap collector and SNMP trap listener](https://www.servicenow.com/docs/r/it-operations-management/event-management/t_EMSNMPTrapEvent.html) (SNMPv1, v2c and v3 with USM), the MID Web Server and its secure configuration and authentication types, the MID WebService Event Collector, the EIF listener, and Health Log Analytics data inputs; MID Server Script Includes, script files and synchronised files. <a href="#ref-101">[101]</a> <a href="#ref-102">[102]</a> <a href="#ref-103">[103]</a> <a href="#ref-104">[104]</a> <a href="#ref-105">[105]</a> <a href="#ref-106">[106]</a> <a href="#ref-107">[107]</a> <a href="#ref-108">[108]</a> <a href="#ref-109">[109]</a> <a href="#ref-110">[110]</a> <a href="#ref-111">[111]</a> <a href="#ref-207">[207]</a> <a href="#ref-208">[208]</a>
 - ServiceNow Security Center guidance "Configure unique MID Server users". <a href="#ref-112">[112]</a>
 - Assetnote research on chained ServiceNow vulnerabilities, noting that administrator access on an instance leads to command execution on the MID Server. <a href="#ref-113">[113]</a>

@@ -1,0 +1,145 @@
+/**
+ * Reviews UI Pages and active UI Macros for the Jelly and script patterns described
+ * in C.1. Groups matches by record and reports totals for each table.
+ *
+ * Omit an argument or pass null, undefined or a blank string to keep its default. An
+ * empty array also restores the default list. Use an array for multiple values.
+ *
+ * @param {boolean} [summaryOnly=false] - Set to true to suppress detail rows. Counts,
+ *     progress and diagnostic messages are still logged.
+ * @param {(string|string[])} [scopeIds] - One scope sys_id or an array of IDs. Use
+ *     'global' or a 32-character lower-case hexadecimal ID. Defaults to all visible
+ *     scopes. This filter leaves the execution scope unchanged.
+ * @param {number} [progressEvery=5000] - Positive whole number of counting-loop
+ *     passes between progress messages.
+ * @returns {void} Writes the results to the ServiceNow system log.
+ * @see Rattle the Doors, Appendix C.1
+ * @example
+ * auditJelly(false, 'global');
+ */
+function auditJelly(summaryOnly, scopeIds, progressEvery) {
+  var start = new Date().getTime(), total = 0, gaps = 0, seenRows = 0;
+  var suffix = Math.floor(Math.random() * 1000000);
+  var tag = '^auditJelly^' + start + '-' + suffix;
+  function note(s) { gs.info(s + tag); }
+  function gap(s) { gaps++; note('GAP ' + s); }
+  function blank(x) {
+    return x == null || (typeof x === 'string' && !x.trim());
+  }
+  function list(a, defaults, valid, param, expected) {
+    if (blank(a) || (Array.isArray(a) && !a.length))
+      return defaults;
+    var single = typeof a === 'string';
+    if (single) a = [a];
+    if (!Array.isArray(a))
+      return reject(param, 'a string or an array of strings');
+    var result = [];
+    for (var i = 0; i < a.length; i++) {
+      var item = typeof a[i] === 'string' ? a[i].trim() : '';
+      if (!valid.test(item))
+        return reject(single ? param : param + '[' + i + ']',
+          expected);
+      if (result.indexOf(item) < 0) result.push(item);
+    }
+    return result;
+  }
+  function tick() {
+    if (++seenRows % progressEvery === 0)
+      note('Progress: ' + seenRows + ' passes');
+  }
+  function row(id, name, table, check, detail) {
+    total++;
+    if (summaryOnly) return;
+    var cells = [id, name, table, check, detail];
+    for (var i = 0; i < cells.length; i++)
+      cells[i] = String(cells[i] == null ? '' : cells[i]).replace(
+        /[\r\n^]+/g, ' ');
+    note(cells.join('^'));
+  }
+  note('Start');
+  var stopped = false, invalid = false;
+  function reject(param, expected) {
+    invalid = true;
+    note('Invalid ' + param + '. Expected ' + expected + '.');
+  }
+  try { review(); }
+  catch (err) {
+    stopped = true;
+    gap('Check scope and data model.');
+  }
+  var status = stopped ? 'Stopped early' :
+    invalid ? 'Invalid arguments' : gaps ? 'Review gaps' : 'Finished';
+  note('End: ' + status + ', details=' + total + ', gaps=' + gaps +
+    ', ms=' + (new Date().getTime() - start));
+
+  function review() {
+    if (blank(summaryOnly)) summaryOnly = false;
+    if (blank(progressEvery)) progressEvery = 5000;
+    if (typeof summaryOnly !== 'boolean')
+      return reject('summaryOnly', 'true or false');
+    if (typeof progressEvery !== 'number' ||
+        !isFinite(progressEvery) || progressEvery < 1 ||
+        progressEvery % 1)
+      return reject('progressEvery', 'a positive whole number');
+    scopeIds = list(scopeIds, [], /^(global|[a-f0-9]{32})$/,
+      'scopeIds', 'global or a 32-digit lower-case hex sys_id');
+    if (!scopeIds) return;
+    var checks = [
+      { re: /NOESC:|no_escape/, why: 'escaping switched off' },
+      { re: /getParameterValue|[$][{\[]sysparm_/,
+        why: 'reads URL parameters' },
+      { re: /addEncodedQuery\s*\(/, why: 'builds an encoded query' },
+      { re: /new\s+GlideRecord\s*\(/,
+        why: 'plain GlideRecord (review access checks)' },
+      { re: /<form[\s>]/i,
+        why: 'hand-written <form> (check for sysparm_ck)' },
+      { re: /innerHTML\s*=/, why: 'client-side innerHTML' }
+    ];
+
+    function inspect(table, fields) {
+      var g = new GlideRecord(table);
+      if (!g.isValid()) { gap(table); return; }
+      var available = [];
+      fields.forEach(function (f) {
+        if (g.isValidField(f)) available.push(f);
+        else gap(table + '.' + f);
+      });
+      if (table === 'sys_ui_macro') {
+        if (!g.isValidField('active')) { gap(
+          'Macro status unavailable'); return; }
+        g.addActiveQuery();
+      }
+      if (scopeIds.length) {
+        if (!g.isValidField('sys_scope')) {
+          gap(table + '.sys_scope unavailable'); return;
+        }
+        g.addQuery('sys_scope', 'IN', scopeIds.join(','));
+      }
+      g.query();
+      var count = 0, matched = 0;
+      while (g.next()) {
+        tick(); count++;
+        var hits = [], request = false, escapeOff = false;
+        available.forEach(function (f) {
+          var text = g.getValue(f) || '';
+          checks.forEach(function (c, i) {
+            if (!c.re.test(text)) return;
+            hits.push(f + ': ' + c.why);
+            if (i === 0) escapeOff = true;
+            if (i === 1) request = true;
+          });
+        });
+        if (!hits.length) continue;
+        matched++;
+        var label = request && escapeOff ?
+          'Trace input and escaping' : 'Review';
+        row(g.getUniqueValue(), g.getValue('name'), table, label,
+          hits.join('; '));
+      }
+      note(table + ': examined=' + count + ', matched=' + matched);
+    }
+    inspect('sys_ui_page', ['html', 'client_script',
+      'processing_script']);
+    inspect('sys_ui_macro', ['xml']);
+  }
+}

@@ -1,0 +1,138 @@
+/**
+ * Compares recorded MID Server usernames with accounts holding the mid_server role.
+ * Verify the actual authentication identity before interpreting an unmatched or
+ * shared name.
+ *
+ * Omit an argument or pass null, undefined or a blank string to keep its default.
+ *
+ * @param {boolean} [summaryOnly=false] - Set to true to suppress detail rows. Counts,
+ *     progress and diagnostic messages are still logged.
+ * @param {boolean} [showUsernames=true] - Set to false to omit usernames from detail
+ *     rows. Record IDs and server names remain visible. Shared names may be harder to
+ *     reconcile.
+ * @param {number} [progressEvery=5000] - Positive whole number of counting-loop
+ *     passes between progress messages.
+ * @returns {void} Writes the results to the ServiceNow system log.
+ * @see Rattle the Doors, Appendix C.7
+ * @example
+ * auditMIDServers(false, false);
+ */
+function auditMIDServers(summaryOnly,
+    showUsernames, progressEvery) {
+  var start = new Date().getTime(), total = 0, gaps = 0, seenRows = 0;
+  var suffix = Math.floor(Math.random() * 1000000);
+  var tag = '^auditMIDServers^' + start + '-' + suffix;
+  function note(s) { gs.info(s + tag); }
+  function gap(s) { gaps++; note('GAP ' + s); }
+  function blank(x) {
+    return x == null || (typeof x === 'string' && !x.trim());
+  }
+  function tick() {
+    if (++seenRows % progressEvery === 0)
+      note('Progress: ' + seenRows + ' passes');
+  }
+  function row(id, name, table, check, detail) {
+    total++;
+    if (summaryOnly) return;
+    var cells = [id, name, table, check, detail];
+    for (var i = 0; i < cells.length; i++)
+      cells[i] = String(cells[i] == null ? '' : cells[i]).replace(
+        /[\r\n^]+/g, ' ');
+    note(cells.join('^'));
+  }
+  note('Start');
+  var stopped = false, invalid = false;
+  function reject(param, expected) {
+    invalid = true;
+    note('Invalid ' + param + '. Expected ' + expected + '.');
+  }
+  try { review(); }
+  catch (err) {
+    stopped = true;
+    gap('Check scope and data model.');
+  }
+  var status = stopped ? 'Stopped early' :
+    invalid ? 'Invalid arguments' : gaps ? 'Review gaps' : 'Finished';
+  note('End: ' + status + ', details=' + total + ', gaps=' + gaps +
+    ', ms=' + (new Date().getTime() - start));
+
+  function review() {
+    if (blank(summaryOnly)) summaryOnly = false;
+    if (blank(progressEvery)) progressEvery = 5000;
+    if (typeof summaryOnly !== 'boolean')
+      return reject('summaryOnly', 'true or false');
+    if (typeof progressEvery !== 'number' ||
+        !isFinite(progressEvery) || progressEvery < 1 ||
+        progressEvery % 1)
+      return reject('progressEvery', 'a positive whole number');
+    if (blank(showUsernames)) showUsernames = true;
+    if (typeof showUsernames !== 'boolean')
+      return reject('showUsernames', 'true or false');
+    var agents = {}, seen = {}, count = 0, linked = 0;
+    var holders = {}, first = {}, unresolved = 0;
+    var a = new GlideRecord('ecc_agent');
+    if (a.isValid() && a.isValidField('user_name')) {
+      a.query();
+      while (a.next()) {
+        tick(); count++;
+        var name = a.getValue('user_name') || '';
+        if (name) {
+          linked++;
+          if (!agents['@' + name])
+            first['@' + name] = a.getUniqueValue();
+          agents['@' + name] = (agents['@' + name] || 0) + 1;
+        } else gap('Check username on MID Server ' + a.getUniqueValue(
+          ));
+        row(a.getUniqueValue(), a.getValue('name'), 'ecc_agent',
+          'Configured username', !name ? '(unavailable)' :
+            (showUsernames ? name : '(omitted)'));
+      }
+      if (!count) gap('No visible MID Servers');
+    } else gap(
+      'MID username unavailable. Compare the dashboard manually.');
+
+    var r = new GlideRecord('sys_user_has_role'), users = 0;
+    r.addQuery('role.name', 'mid_server');
+    r.query();
+    while (r.next()) {
+      tick();
+      var uid = r.getValue('user');
+      if (!uid) { gap('Missing user on role assignment'); continue; }
+      if (seen[uid]) continue;
+      seen[uid] = true;
+      var u = r.user.getRefRecord();
+      if (!u || !u.isValidRecord() || !u.getValue('user_name')) {
+        gap('Account unavailable: ' + uid); continue;
+      }
+      users++;
+      var user = u.getValue('user_name'), key = '@' + user;
+      holders[key] = true;
+      var matches = agents[key] || 0;
+      var status = matches > 1 ? 'Shared username' : matches ?
+        'One visible match' :
+        (linked ? 'No visible match' : 'Association unknown');
+      var web = u.getValue('web_service_access_only');
+      if (web == null) gap('Web service setting unavailable: ' + uid);
+      row(uid, showUsernames ? user : '', 'sys_user', status,
+        'servers=' + (linked ?
+        matches : '?') +
+        '; active=' + u.getValue('active') + '; web service only=' +
+          web);
+    }
+    if (!users) gap('No visible accounts with mid_server');
+    for (var k in agents) {
+      if (!Object.prototype.hasOwnProperty.call(agents, k))
+        continue;
+      if (holders[k]) continue;
+      unresolved++;
+      row(agents[k] === 1 ? first[k] : '',
+        showUsernames ? k.slice(1) : '',
+        'ecc_agent', 'Unresolved username',
+        'No visible role holder; servers=' + agents[k]);
+    }
+    if (unresolved)
+      gap('Unresolved configured usernames=' + unresolved);
+    note('MID Servers with usernames=' + linked + ', role holders=' +
+      users);
+  }
+}

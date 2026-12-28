@@ -1,0 +1,265 @@
+/**
+ * Summarises user grants and traces role inheritance and group assignments. The
+ * opening counts cover all roles. A reported path is the first one found for a given
+ * starting role and destination.
+ *
+ * Omit an argument or pass null, undefined or a blank string to keep its default. An
+ * empty array also restores the default list. Use an array for multiple values.
+ *
+ * @param {boolean} [summaryOnly=false] - Set to true to suppress detail rows. Counts,
+ *     progress and diagnostic messages are still logged.
+ * @param {(string|string[])} [startRoles] - One role or an array of roles from which
+ *     to trace inheritance. Defaults to 'itil' and 'approver_user'.
+ * @param {(string|string[])} [powerful] - One role or an array for individual grant
+ *     counts. Defaults to the roles listed in the function. Relationship and group
+ *     checks also include names ending in '_admin'.
+ * @param {number} [progressEvery=5000] - Positive whole number of counting-loop
+ *     passes between progress messages.
+ * @returns {void} Writes the results to the ServiceNow system log.
+ * @see Rattle the Doors, Appendix C.4
+ * @example
+ * auditPrivilegedAccess(false, 'itil');
+ */
+function auditPrivilegedAccess(summaryOnly,
+    startRoles, powerful, progressEvery) {
+  var start = new Date().getTime(), total = 0, gaps = 0, seenRows = 0;
+  var suffix = Math.floor(Math.random() * 1000000);
+  var tag = '^auditPrivilegedAccess^' + start + '-' + suffix;
+  function note(s) { gs.info(s + tag); }
+  function gap(s) { gaps++; note('GAP ' + s); }
+  function blank(x) {
+    return x == null || (typeof x === 'string' && !x.trim());
+  }
+  function list(a, defaults, valid, param, expected) {
+    if (blank(a) || (Array.isArray(a) && !a.length))
+      return defaults;
+    var single = typeof a === 'string';
+    if (single) a = [a];
+    if (!Array.isArray(a))
+      return reject(param, 'a string or an array of strings');
+    var result = [], used = {};
+    for (var i = 0; i < a.length; i++) {
+      var item = typeof a[i] === 'string' ? a[i].trim() : '';
+      if (!valid.test(item))
+        return reject(single ? param : param + '[' + i + ']',
+          expected);
+      var key = '@' + item.toLowerCase();
+      if (!used[key]) result.push(item);
+      used[key] = true;
+    }
+    return result;
+  }
+  function tick() {
+    if (++seenRows % progressEvery === 0)
+      note('Progress: ' + seenRows + ' passes');
+  }
+  function row(id, name, table, check, detail) {
+    total++;
+    if (summaryOnly) return;
+    var cells = [id, name, table, check, detail];
+    for (var i = 0; i < cells.length; i++)
+      cells[i] = String(cells[i] == null ? '' : cells[i]).replace(
+        /[\r\n^]+/g, ' ');
+    note(cells.join('^'));
+  }
+  note('Start');
+  var stopped = false, invalid = false;
+  function reject(param, expected) {
+    invalid = true;
+    note('Invalid ' + param + '. Expected ' + expected + '.');
+  }
+  try { review(); }
+  catch (err) {
+    stopped = true;
+    gap('Check scope and data model.');
+  }
+  var status = stopped ? 'Stopped early' :
+    invalid ? 'Invalid arguments' : gaps ? 'Review gaps' : 'Finished';
+  note('End: ' + status + ', details=' + total + ', gaps=' + gaps +
+    ', ms=' + (new Date().getTime() - start));
+
+  function review() {
+    if (blank(summaryOnly)) summaryOnly = false;
+    if (blank(progressEvery)) progressEvery = 5000;
+    if (typeof summaryOnly !== 'boolean')
+      return reject('summaryOnly', 'true or false');
+    if (typeof progressEvery !== 'number' ||
+        !isFinite(progressEvery) || progressEvery < 1 ||
+        progressEvery % 1)
+      return reject('progressEvery', 'a positive whole number');
+    var roleName = /^[a-zA-Z0-9_.-]+$/;
+    startRoles = list(startRoles, ['itil', 'approver_user'],
+      roleName, 'startRoles', 'a role name using letters, digits,' +
+      ' underscores, full stops or hyphens');
+    if (!startRoles) return;
+    powerful = list(powerful, [
+      'admin', 'security_admin', 'business_rule_admin',
+      'script_include_admin', 'client_script_admin',
+      'ui_action_admin', 'personalize_dictionary', 'user_admin',
+      'sn_kmf.admin', 'sn_kmf.cryptographic_manager',
+      'mid_server', 'sn_aia.admin', 'flow_admin',
+      'action_designer', 'flow_designer',
+      'flow_designer_scripting', 'sn_nowassist_admin',
+      'template_editor',
+      'snc_required_script_writer_permission'
+    ], roleName, 'powerful', 'a role name using letters, digits,' +
+      ' underscores, full stops or hyphens');
+    if (!powerful) return;
+    function count(q) {
+      var ga = new GlideAggregate('sys_user_has_role');
+      ga.addEncodedQuery(q); ga.addAggregate('COUNT'); ga.query();
+      return ga.next() ? parseInt(ga.getAggregate('COUNT'), 10) : 0;
+    }
+    note('Direct user grants: ' + count('inherited=false'));
+    note('Grants held by inactive users: ' + count(
+      'user.active=false'));
+
+    note('Direct grants on inactive accounts: ' +
+      count('inherited=false^user.active=false'));
+
+    // Resolve the selected roles once. Report missing roles
+    // separately.
+    function key(n) { return '@' + n.toLowerCase(); }
+    var ids = {}, stored = {}, selected = [];
+    var roles = new GlideRecord('sys_user_role');
+    roles.addQuery('name', 'IN', powerful.join(','));
+    roles.query();
+    while (roles.next()) {
+      var id = roles.getUniqueValue();
+      var actual = roles.getValue('name');
+      var k = key(actual);
+      if (stored[k] && ids[k] !== id) {
+        ids[k] = null;
+        continue;
+      }
+      stored[k] = actual;
+      ids[k] = id;
+      selected.push(id);
+    }
+
+    function countsByRole(filter) {
+      var result = {};
+      if (!selected.length) { return result; }
+      var rows = new GlideAggregate('sys_user_has_role');
+      rows.addQuery('role', 'IN', selected.join(','));
+      if (filter) { rows.addEncodedQuery(filter); }
+      rows.addAggregate('COUNT');
+      rows.groupBy('role');
+      rows.query();
+      while (rows.next()) {
+        tick();
+        result[rows.getValue('role')] =
+          parseInt(rows.getAggregate('COUNT'), 10);
+      }
+      return result;
+    }
+    var totals = countsByRole('');
+    var direct = countsByRole('inherited=false');
+    var inactive = countsByRole('user.active=false');
+    var active = {};
+    if (selected.length) {
+      var people = new GlideAggregate('sys_user_has_role');
+      people.addQuery('role', 'IN', selected.join(','));
+      people.addQuery('user.active', true);
+      people.addAggregate('COUNT');
+      people.groupBy('role');
+      people.groupBy('user');
+      people.query();
+      while (people.next()) {
+        tick();
+        var rid = people.getValue('role');
+        active[rid] = (active[rid] || 0) + 1;
+      }
+    }
+    powerful.forEach(function (name) {
+      var id = ids[key(name)];
+      if (id === null) { gap('Ambiguous role: ' + name); return; }
+      if (!id) { gap('Role missing or not visible: ' +
+        name); return; }
+      row(id, stored[key(name)], 'sys_user_role', 'Grants',
+        'total=' + (totals[id] || 0) + '; direct=' + (direct[id] ||
+          0) +
+        '; inactive=' + (inactive[id] || 0) +
+          '; distinct active accounts=' +
+        (active[id] || 0));
+    });
+
+    // Read the relationships once, including roles never assigned to
+    // a group.
+    var writer = 'snc_required_script_writer_permission';
+    var links = new GlideRecord('sys_user_role_contains');
+    var children = {};
+    links.query();
+    while (links.next()) {
+      tick();
+      var from = links.role.name + '', to = links.contains.name + '';
+      if (!from || !to || !links.getValue('role') || !links.getValue(
+        'contains')) {
+        gap('Unresolved role relationship'); continue;
+      }
+      var k = '@' + from;
+      if (!children[k]) children[k] = [];
+      children[k].push(to);
+      if (to.toLowerCase() === writer)
+        row(links.getUniqueValue(), from, 'sys_user_role_contains',
+          'Direct parent of scripting role', to);
+    }
+    var named = {};
+    powerful.forEach(function (n) { named[key(n)] = true; });
+    function isPowerful(n) {
+      return named[key(n)] || /_admin$/i.test(n);
+    }
+    function childrenOf(n) { return children['@' + n] || []; }
+    // Keep the first path to each powerful role for this starting
+    // role.
+    var cache = {};
+    function powerfulInside(root) {
+      if (cache['@' + root]) { return cache['@' + root]; }
+      var found = [], seen = {}, queue = [{ name: root, path: root }];
+      while (queue.length) {
+        var cur = queue.shift();
+        if (seen['@' + cur.name]) { continue; }
+        seen['@' + cur.name] = true;
+        if (cur.name !== root && isPowerful(cur.name)) { found.push(
+          cur.path); }
+        childrenOf(cur.name).forEach(function (child) {
+          queue.push({ name: child, path: cur.path + ' > ' + child });
+        });
+      }
+      cache['@' + root] = found;
+      return found;
+    }
+
+    startRoles.forEach(function (name) {
+      var root = new GlideRecord('sys_user_role');
+      if (!root.get('name', name)) { gap('Check starting role: ' +
+        name); return; }
+      name = root.getValue('name');
+      var paths = powerfulInside(name);
+      if (!paths.length) note(name +
+        ': no matching contained roles found');
+      paths.forEach(function (path) {
+        row(root.getUniqueValue(), name, 'sys_user_role', 'Contains',
+          path);
+      });
+    });
+
+    var g = new GlideRecord('sys_group_has_role'), grants = 0;
+    g.query();
+    while (g.next()) {
+      tick(); grants++;
+      var role = g.role.name + '', grp = g.getDisplayValue('group');
+      var grant = g.getUniqueValue();
+      if (!g.getValue('role') || !g.getValue('group') || !role) {
+        gap('Check group grant ' + grant); continue;
+      }
+      if (isPowerful(role))
+        row(grant, grp, 'sys_group_has_role', 'Direct group grant',
+          role);
+      powerfulInside(role).forEach(function (path) {
+        row(grant, grp, 'sys_group_has_role', 'Through role', path);
+      });
+    }
+    note('Group grants examined=' + grants);
+  }
+}
