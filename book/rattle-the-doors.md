@@ -311,6 +311,8 @@ Chapters 5, 11, 18 and 22 follow that distinction through queries, automation an
 
 A record may be readable, accurate and relevant without being an authoritative source for the decision you are making. A previous exception does not establish a policy. A remembered preference does not establish an entitlement. An AI-generated summary does not establish an approval. Identify which source is authorised to establish each fact on which a sensitive operation depends.
 
+**Consider the cumulative effect.** Several individually authorised operations can together exceed someone's authority. When a policy sets a limit, ask what it applies to. Is it each request, the total refunded on one order or all the expenditure on a project over a given period? Chapters 18 and 21 show why the distinction matters. <a href="#ref-426">[426]</a>
+
 ### Make sure blue sees red
 
 A test that no one detects is only half a test. For each door, note whether the attempt showed up where it should: the transaction logs, the SIEM, an alert. A finding of "I read 4,000 records through a weak ACL and nothing fired" is as important as the weak ACL itself, because in a real incident the detection is what buys you time. Involve the security operations team so they are watching, and so the exercise improves their rules, not just your configuration.
@@ -1064,6 +1066,8 @@ The ACLs in Chapters 6 and 7 decide whether a user may *see a value*. But a dete
 
 This is **inference**, and it is the basis of the vulnerability ServiceNow fixed as **CVE-2025-3648**, nicknamed **Count(er) Strike** and published by Varonis in 2025. The vulnerable pattern was a table protected only by data or script conditions in its ACLs (not by roles): a user who could not open the records could still cause the platform to report how many matched a filter, and by filtering one field at a time, even one character at a time, reconstruct hidden values from the counts. A list reporting "37 matching" disclosed the count even though the user could open none of the records. <a href="#ref-114">[114]</a> <a href="#ref-115">[115]</a> <a href="#ref-230">[230]</a> <a href="#ref-231">[231]</a>
 
+The same question arises in a conversation. A staffing summary says that one member of the Bristol team is on leave. A later answer may identify the only person on that team. What can the reader now infer from the two answers together? Consider what the whole conversation discloses (Chapter 12). <a href="#ref-427">[427]</a>
+
 ### The newer ACL mechanisms
 
 ServiceNow provides query-time controls as well as separate Deny-Unless authorisation rules:
@@ -1670,6 +1674,7 @@ Enforce least privilege in each of the tools an agent can call:
 - **Narrow tools beat generic ones.** A tool that "updates any record" turns an agent into a general write API. A tool that clears one flag on one table, implemented as a flow with its own checks, does not.
 - **Supervised beats autonomous for writes.** Each tool can run autonomously or **supervised**, with a person confirming before it runs, and tools can have a maximum number of automatic executions. The property `sn_aia.enable_usecase_tool_execution_mode_override` (off by default) allows an agentic workflow to run all its tools autonomously, even those configured for supervision. Leave the override off unless a review establishes a need for it. Check the effective execution mode and the maximum number of automatic executions separately. <a href="#ref-80">[80]</a>
 - **Team membership and discoverability influence which agents can recruit one another.** In AppOmni's 2025 study, the default settings put agents published to the same channel on the same team and made them discoverable. The model supported agent discovery. In those circumstances, an agent reading text supplied by an outsider could recruit a more powerful agent on its team. The researchers called it **second-order prompt injection**, and it worked even with prompt-injection protection enabled. Costello reports that ServiceNow confirmed the behaviour was intended and clarified it in the platform documentation. <a href="#ref-82">[82]</a> Check team membership and discovery settings separately. Put agents with different privileges in separate teams and switch off discoverability where it is unnecessary.
+- **Check what one agent accepts from another.** An expense agent reads the receipts and a second agent reports that the claim is "compliant". Before the payment tool acts, what establishes that the right policy applied and that any required exception was approved? Pass a reference to the claim where possible. The tool can then check the authoritative records under the appropriate permissions, retrieving only the information it needs. <a href="#ref-426">[426]</a>
 
 In *Assistant Designer*, review the assets available to each assistant. <a href="#ref-391">[391]</a> For AI agents, *Visible* and *Discoverable* have different meanings. An agent can be absent from the list a user sees under *Show me everything* yet remain discoverable when a request matches its purpose. <a href="#ref-408">[408]</a> Check the agent's invocation ACLs separately. Visibility alone does not establish who is authorised to invoke it. <a href="#ref-71">[71]</a>
 
@@ -1702,11 +1707,21 @@ For an agent that processes customer service cases, limit the records and fields
 
 Suppose the reviewer approves a refund and the agent then changes the amount or the recipient. Does the tool still accept the approval? At execution, check that the approval is still valid and covers the exact operation and target. If the recipient, amount, target record or any other material detail has changed, require fresh authorisation. Chapter 18 shows how to keep the approval tied to the operation. <a href="#ref-417">[417]</a>
 
+There may also be a limit on the total refunded against the order. Several agents or members of staff might each authorise a different refund. Whichever route they use, the service issuing the refund needs to enforce the limit across all of them (Chapters 18 and 21).
+
 **Which source settles the question?** Suppose Harborline requires a manager's approval for refunds over £500. Several old cases accurately describe exceptions. Asked whether a £600 refund needs approval, an agent draws on those cases and says no. Every read ACL may have worked exactly as intended. The cases tell you what happened on those occasions. The current refund policy tells you who must approve this one.
 
 ServiceNow Otto for AI Search can draw on internal and external sources. In Customer Service Management, for example, the *Troubleshooting steps identification* AI agent can use the *Search retrieval* tool to fetch cases, knowledge articles and their attachments. Check the search profile and the sources it includes. Who can add or change the material the agent will find? <a href="#ref-420">[420]</a> <a href="#ref-421">[421]</a>
 
 Someone who can influence what the agent retrieves may be able to steer its answer. OWASP calls this retrieval poisoning. An obsolete article can cause much the same problem by accident. Check whether drafts, superseded policies or copies in an external repository can still influence the answer. When a policy is corrected or withdrawn, follow the change through the search index and any cached answers. <a href="#ref-418">[418]</a>
+
+**Relevance is not authority.** A frequently consulted guide to claiming travel expenses may match an employee's question more closely than the current travel policy does. Search ranking does not determine which source governs the decision. Several copies of the same guide may crowd out the policy without providing any independent confirmation. <a href="#ref-427">[427]</a>
+
+ServiceNow documents how AI Search uses aggregated user interactions to tune the way it ranks results for each search profile. A change in ranking does not imply that the underlying language model has been retrained. Review the search sources and result improvement rules for the profile in use. Where available, use *Search Preview* to examine the scores. ServiceNow Otto Genius Results can draw on the most relevant matches, and the answer in a conversation can differ from the results in the portal. Check which sources informed the answer. <a href="#ref-430">[430]</a> <a href="#ref-431">[431]</a>
+
+**Follow information through republication.** ServiceNow Otto can draft a knowledge article from an incident or a customer service case. Suppose a customer describes a one-off refund as company policy. If that statement survives the review and the article is published, another agent may later cite the article in support of the same claim. The case and the article have a single source. <a href="#ref-427">[427]</a> <a href="#ref-428">[428]</a> <a href="#ref-429">[429]</a>
+
+Who checks statements of policy before publication? Can the reviewer trace them to the original decision? If the case is corrected, identify any articles and summaries that repeat the mistake and check who can read them.
 
 **What the agent remembers.** An employee tells a travel assistant that their manager has granted an exemption from the travel policy. Suppose the assistant remembers that statement. Months later, on a different trip, would it treat the exemption as an established entitlement? An unverified claim carried from one conversation into another is one way an agent's memory can be poisoned. <a href="#ref-417">[417]</a>
 
@@ -1718,6 +1733,8 @@ For example, ServiceNow's *Approval assistance* AI agent can retrieve the curren
 
 Check whose information an agent can recall across conversations. Is it confined to the right user, customer and, where applicable, domain? Find out who can correct or remove an inaccurate, sensitive or obsolete memory. If the employee changes roles or the exemption expires, what happens on the next request? The agent may remember a preference. The tool must establish the user's current authority independently each time it acts. <a href="#ref-417">[417]</a>
 
+A conversation can also change direction before anything is stored in long-term memory. ServiceNow Otto for Virtual Agent carries context between turns. If an employee moves from asking about their own request to discussing a colleague's, establish afresh whose record is in question and what the employee may see or do. Consider what the answers reveal together (Chapter 8). <a href="#ref-427">[427]</a> <a href="#ref-431">[431]</a>
+
 **What did the reviewer see?** A supplier emails a PDF invoice. The accounts payable clerk sees the rendered page. The workflow may use text extracted from the file, including text the clerk cannot see. An image may also contain instructions. ServiceNow documents information extraction from documents and images and a *Content Insights* AI agent that can answer questions about them. What reaches the model depends on how the file is processed. <a href="#ref-418">[418]</a> <a href="#ref-422">[422]</a> <a href="#ref-423">[423]</a>
 
 Before approving payment, the reviewer should be able to compare the payee, amount and bank details the workflow proposes to use with the invoice and the approved supplier record. If the details disagree or the document could only be read in part, resolve the discrepancy before proceeding.
@@ -1727,6 +1744,7 @@ Before approving payment, the reviewer should be able to compare the payee, amou
 - **Model providers and data privacy.** Prompts, including the record text they carry, go to the model provider you configured. Defaults have changed between releases, so confirm which provider each skill uses and whether data privacy masking replaces personal data before prompts leave the instance. <a href="#ref-76">[76]</a> <a href="#ref-80">[80]</a>
 - **Outside agents coming in.** ServiceNow's MCP server, part of Action Fabric, lets external clients invoke governed ServiceNow actions. Establish which ServiceNow identity each client uses for tool calls. An interactive client may act as the signed-in user. An autonomous agent may use a dedicated integration account, which deserves the same scrutiny as any other integration account (Chapter 10). Check who signs in during setup as well as who makes subsequent calls. ServiceNow describes an autonomous client for which an administrator completes the initial OAuth authorisation using the dedicated account. The agent then uses the resulting token. In both cases, review which tools the client can use, the OAuth scopes and the account's effective permissions. <a href="#ref-77">[77]</a> <a href="#ref-389">[389]</a> <a href="#ref-390">[390]</a>
 - **Outside tools going out.** The MCP client lets ServiceNow agents call tools on outside MCP servers, and the AI Gateway is where those servers are registered and approved. A poisoned or changed tool description is an instruction channel (Door 5), so approve servers deliberately and review description changes. <a href="#ref-78">[78]</a> <a href="#ref-79">[79]</a>
+- **Review the tools together.** ServiceNow sends the configured MCP tool description to the language model. A description for one tool may influence how the model uses another, a risk known as *tool shadowing*. When a tool changes, review the other tools available to the same agent, especially where they use different providers or act with different privileges. <a href="#ref-426">[426]</a> <a href="#ref-432">[432]</a>
 - **What displays the answer?** A custom Service Portal widget that renders an agent's answer as HTML or Markdown may cause the browser to load an external image before the user clicks anything. Display plain text where possible. Where formatting is needed, encode text for its destination, sanitise the rendered markup, check link destinations and restrict automatic requests to approved sources. <a href="#ref-417">[417]</a> <a href="#ref-418">[418]</a>
 
 A workflow can also act on an answer without displaying it. If it expects a structured response, check the fields, types and permitted values before using it. Stop if the response is incomplete or cannot be interpreted. A refund amount can be a perfectly valid number and still exceed the caller's authority. Check the proposed action independently. <a href="#ref-417">[417]</a>
@@ -1740,6 +1758,8 @@ To establish what the agent read or changed, compare the conversation messages (
 These records can contain sensitive data. Check who can read each source, including what an *AI Agent Viewer* can see, how long the records are kept and which events reach the SOC. For Brazil, ServiceNow documents 180 days for the *Generative AI Log* and 13 months for *Tools Executions*. Check retention for the other tables separately. <a href="#ref-80">[80]</a> <a href="#ref-385">[385]</a>
 
 A warning alone does not stop a runaway trigger. ServiceNow lists `warn_only` as the default for `kill_switch.mode` in Brazil. Its Zurich documentation explains that `enforce` can deactivate a trigger after repeated breaches. Check the effective mode on your release. Review execution caps, rate limits and alerts for unusual volume to limit the cost of a loop, a flood or deliberate misuse. *Trust, but Verify* includes a detection helper that reports who runs agents and when. <a href="#ref-80">[80]</a> <a href="#ref-387">[387]</a>
+
+**How much work does one request generate?** The number of requests can stay level while the number of tool executions rises. Where available, use the *AI Agent Analytics* dashboard to compare assist consumption and average tool execution counts by workflow. Establish what is usual for each workflow, investigate changes and check whether the configured limits and alerts cover the extra work. <a href="#ref-426">[426]</a> <a href="#ref-433">[433]</a>
 
 ### Example: the visitor note that changed a pass record
 
@@ -2897,6 +2917,10 @@ Where possible, have the receiver record the identifier and carry out the operat
 
 **How Harborline checked the fix.** The team repeated the lost-reply exercise. The receiver's transaction history showed two attempts against the same identifier and just one badge issued. The team confirmed that the badge was active. When the team changed the building but kept the original identifier, the service stopped the request for review without issuing or changing a badge. A second, independently approved request for another visitor produced a separate badge. That last check mattered. A service that simply refused every subsequent request would have passed the first check.
 
+**Two requests or two attempts?** The lost reply led to a second attempt to issue the same badge. Now suppose the event organiser submits two different requests for visitor badges. If the venue limits the total number of badges for the event, both requests count towards that limit. Idempotency alone cannot enforce it. <a href="#ref-426">[426]</a>
+
+Check how the service counts issued and reserved badges. If two requests arrive together, can both rely on the same remaining allocation? Agree with facilities when a cancellation releases a place. See Chapter 21 for a purchasing example.
+
 ### The other ways an automation starts
 
 Do the same review for scheduled script executions, events and Script Actions, legacy workflows, BRs and calls from other flows. A scheduled job may have an explicitly configured run-as user; an event consumer may execute later in a different context from the transaction that queued it. Do not assume identity or validation carries across an asynchronous boundary. Treat event parameters and persisted request fields as input, not proof of authority. <a href="#ref-150">[150]</a> <a href="#ref-153">[153]</a> <a href="#ref-227">[227]</a>
@@ -3122,6 +3146,12 @@ Delegation is another way authority changes without a role change. Review ordina
 A Harborline procurement flow required an independent approver for recovery equipment over a threshold. The approved test record specified three units for the test site. Later the requester corrected the item's description, a permitted edit, and the form still showed *Approved*. The same post-approval editing functionality also allowed changes to quantity, destination or purpose, none of which invalidated the approval. In the clone the team changed a material term of the synthetic order. The record represented a substantially different order by the time the mock fulfilment action ran, while the decision was still green.
 
 The team took a snapshot of the material terms at approval, made the approved version explicit and reopened the decision when those terms changed. The fulfilment step validated the decision against the current operation before sending anything. Tests included an unchanged approved request, a changed material term, a valid delegate within the delegation period and a delegate with no authority. The test checked the simulated order instruction rather than relying on how the form looked.
+
+### Example: three purchases for one project
+
+Suppose Harborline requires senior management approval when spending on a project exceeds £10,000. The warehouse team requests £4,500 for laptops, £3,800 for network equipment and £3,200 for installation. Each request is accurate. The workflow checks each amount separately and sends none of the requests for senior approval. The project total is £11,500. <a href="#ref-426">[426]</a>
+
+The third request takes the project over the limit. Had the policy applied to each purchase separately, the same routing could have been correct. Establish which commitments count, over what period and at what point approval is required. The project identifier now matters as much as the amount. Who can change it, and does a reassignment cause the totals and approvals to be reconsidered?
 
 ### How to test it
 
@@ -3688,9 +3718,15 @@ The principles at a glance bring together the questions to ask during a review. 
 **Follow the copy.** When a case is restricted, what happens to the attachment, notification, search result and export? Each copy has its own audience and lifetime.  
 [Chapter 17](#chapter-17) · [Chapter 19](#chapter-19)
 
+**Follow information through republication.** A case and a knowledge article drafted from it can repeat the same mistake. Trace both to their source.  
+[Chapter 12](#chapter-12)
+
 ### Whose authority does it use?
 
 **Distinguish access from authority.** An old case may accurately describe an exception. Look to the current policy to decide whether it applies today. Remembering or summarising a claim adds no authority to it.  
+[Chapter 2](#chapter-2) · [Chapter 12](#chapter-12)
+
+**Relevance is not authority.** Search ranking does not determine which source governs the decision. Check the current policy.  
 [Chapter 2](#chapter-2) · [Chapter 12](#chapter-12)
 
 **Follow the input to its final use.** A description stored today may become part of a page, a query or an outbound request next month. Validate it on receipt and handle it safely wherever it is used.  
@@ -3736,6 +3772,9 @@ The principles at a glance bring together the questions to ask during a review. 
 
 **Verify the outcome independently.** A success message can appear even when a change did not persist. Read the record again or confirm the result with the receiving system.  
 [Chapter 3](#chapter-3) · [Chapter 18](#chapter-18)
+
+**Consider the cumulative effect.** Several individually authorised requests can exceed a shared limit. Check what the policy counts and over what period.  
+[Chapter 2](#chapter-2) · [Chapter 18](#chapter-18) · [Chapter 21](#chapter-21)
 
 **Assess prevention and detection separately.** If an unauthorised change succeeded and raised an alert, record both results. Check whether the people who received the alert could identify the account, action and target.  
 [Chapter 2](#chapter-2) · [Chapter 24](#chapter-24)
@@ -7293,6 +7332,30 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 **<span id="ref-425">[425]</span>** ServiceNow documentation: *Ask for Approval action*.  
 <https://www.servicenow.com/docs/r/build-workflows/workflow-studio/ask-approval-flow-designer.html>
 
+**<span id="ref-426">[426]</span>** Ken Huang and Chris Hughes, "Agentic AI Red Teaming", in *Securing AI Agents* (Springer, 2025), Chapter 8, pp. 207–252.  
+<https://link.springer.com/chapter/10.1007/978-3-032-02130-4_8>
+
+**<span id="ref-427">[427]</span>** Priyanka Neelakrishnan, "Exploitation of Security Vulnerabilities in LLMs", in *Jailbreaking LLMs* (Apress, 2026), Chapter 5, pp. 231–324.  
+<https://link.springer.com/chapter/10.1007/979-8-8688-2958-1_5>
+
+**<span id="ref-428">[428]</span>** ServiceNow documentation: *Generate a knowledge article* (IT Service Management).  
+<https://www.servicenow.com/docs/r/it-service-management/now-assist-for-it-service-management-itsm/Now-Assist-generate-article-SOW-itsm.html>
+
+**<span id="ref-429">[429]</span>** ServiceNow documentation: *Generate a knowledge article* (Customer Service Management).  
+<https://www.servicenow.com/docs/r/customer-service-management/now-assist-for-csm/Now-Assist-generate-article-csm-workspace.html>
+
+**<span id="ref-430">[430]</span>** ServiceNow documentation: *Machine learning relevancy in AI Search*.  
+<https://www.servicenow.com/docs/r/platform-administration/ai-search/machine-learning-relevancy-ais.html>
+
+**<span id="ref-431">[431]</span>** ServiceNow documentation: *Search disparities in AI Search and ServiceNow Otto*.  
+<https://www.servicenow.com/docs/r/platform-administration/ai-search/search-disparities-ai-search-now-assist.html>
+
+**<span id="ref-432">[432]</span>** ServiceNow documentation: *Add a Model Context Protocol to an AI agent*.  
+<https://www.servicenow.com/docs/r/intelligent-experiences/add-mcp-server-tool.html>
+
+**<span id="ref-433">[433]</span>** ServiceNow documentation: *AI Agent Analytics dashboard*.  
+<https://www.servicenow.com/docs/r/intelligent-experiences/ai-agent-dashboard.html>
+
 **Further reading by topic**
 
 - ServiceNow documentation and Support on Service Portal client APIs, historical client-side GlideRecord behaviour and ACL debugging. <a href="#ref-308">[308]</a> <a href="#ref-309">[309]</a> <a href="#ref-310">[310]</a>
@@ -7343,6 +7406,9 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 - OWASP guidance on agent security, persistent memory, retrieval poisoning, document processing and safe handling of generated responses. <a href="#ref-417">[417]</a> <a href="#ref-418">[418]</a>
 - ServiceNow documentation on long-term memory, AI Search, case and knowledge retrieval, and processing documents and images. <a href="#ref-419">[419]</a> <a href="#ref-420">[420]</a> <a href="#ref-421">[421]</a> <a href="#ref-422">[422]</a> <a href="#ref-423">[423]</a>
 - ServiceNow documentation on retrieving current approval details and checking the outcome of an approval request. <a href="#ref-424">[424]</a> <a href="#ref-425">[425]</a>
+- Huang and Hughes on agent oversight, delegation and resource use, and Neelakrishnan on feedback, conversational context and retrieval. <a href="#ref-426">[426]</a> <a href="#ref-427">[427]</a>
+- ServiceNow documentation on drafting knowledge articles from incidents and cases, search relevancy and differences between search experiences. <a href="#ref-428">[428]</a> <a href="#ref-429">[429]</a> <a href="#ref-430">[430]</a> <a href="#ref-431">[431]</a>
+- ServiceNow documentation on MCP tool descriptions and monitoring assist consumption and tool executions. <a href="#ref-432">[432]</a> <a href="#ref-433">[433]</a>
 - AppOmni research: "BodySnatcher" (CVE-2025-12420) on the Virtual Agent API and Now Assist AI Agents, and second-order prompt injection through agent-to-agent discovery. <a href="#ref-81">[81]</a> <a href="#ref-82">[82]</a>
 - BeyondTrust research on ServiceNow server-side scripting, execution trust, scopes and access boundaries. <a href="#ref-83">[83]</a> The specific demonstration of privilege escalation through AI agent script tools and Flow Designer action script steps could not be independently located.
 - Varonis Threat Labs, "The Help Desk Role and AI Button That Can Hijack Your ServiceNow Admin" (November 2026), on template field scripts and Now Assist quick actions. <a href="#ref-84">[84]</a>
