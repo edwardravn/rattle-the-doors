@@ -140,7 +140,9 @@ The distinction between client-side and server-side controls is central to the b
 | Runs where | Examples | Can a user bypass it? | What is it good for |
 |---|---|---|---|
 | **In the browser (client-side)** | UI Policies, Client Scripts, the form's read-only and mandatory states, hidden fields, UI Actions' client scripts | **Yes, always** | User experience: convenience, guidance, speed |
-| **On the server** | ACLs, Business Rules, data policies, query ACLs, the authentication layer | Only if the control itself is weak | Enforcement: deciding what is actually allowed |
+| **On the server** | ACLs, Business Rules, data policies, query ACLs, the authentication layer | An operation may omit a check, apply it incorrectly or run with greater privileges than the user | Enforcement: deciding what is actually allowed |
+
+**A server-side check protects only the operations that apply it.** Which checks run, whose privileges does the operation use and are those privileges appropriate for the person making the request? <a href="#ref-203">[203]</a> <a href="#ref-147">[147]</a>
 
 The second of the ten ideas follows from this distinction: **Enforce authorisation on the server through ACLs and, where necessary, additional authorisation checks. Enforce data integrity through server-side validation.** Client-side controls guide the user but cannot enforce either.
 
@@ -166,7 +168,7 @@ Later chapters examine these controls in more detail.
 | **ACLs** | Deciding whether a user may read, write, create or delete a record or field, or call a resource (a Script Include, a REST endpoint, a GraphQL path) | **Yes.** This is the enforcement point |
 | **Data policies** | Making fields mandatory or read-only on the server, including through APIs and, as configured, import sets | Data integrity, not user authorisation |
 | **Dictionary read-only options** | Controlling whether Client Scripts and server-side APIs may change a read-only field | Data integrity: depends on the effective option; not a substitute for ACLs |
-| **Query Business Rules** | Filtering which rows a query returns | **Partly.** Useful, but not evaluated in every path the way ACLs are; never the only control |
+| **Query Business Rules** | Filtering which rows a query returns | Coverage depends on how the query runs. Verify record and field authorisation separately. |
 | **Business Rules** | Server-side logic on query, insert, update, delete | Can enforce, if written to; but ACLs are the designed place |
 | **UI Policies** | Hiding, showing, locking fields in the browser | **No.** Browser only |
 | **Client Scripts** | Reacting to form events in the browser | **No.** Browser only |
@@ -240,7 +242,7 @@ A configuration-security review simulates an attack under controlled conditions.
 | Unauthenticated front-door checks (public pages, public widgets) | A clone is safest; some read-only checks can be run against production *with approval*, because an attacker can run them anyway and you want to know before they do |
 | Measuring detection (did the SIEM see it?) | Wherever your logging is production-like, usually the clone, with the same log forwarding configured |
 
-**Clone hygiene matters here more than anywhere.** A sub-production instance cloned from production often has production data, more administrators and weaker monitoring, which makes it both the safest place to test and, ironically, a favourite real target (see *Designing Within the Walls*, Chapter 13). Before you test in a clone, confirm it has been through clone clean-up: personal data masked or excluded, outbound email disabled (the SMTP setting), integrations and MID Servers pointed at test endpoints, and production-only administrators removed. Otherwise your "safe" test instance is leaking on its own.
+**Clone hygiene matters here more than anywhere.** A properly cleaned and isolated clone is usually the safest place to test. A fresh copy of production can contain live data and credentials, often with more administrators and weaker monitoring. That combination can make the clone an attractive target in its own right (see *Designing Within the Walls*, Chapter 13). Before you test in a clone, confirm it has been through clone clean-up: personal data masked or excluded, outbound email disabled (the SMTP setting), integrations and MID Servers pointed at test endpoints, and production-only administrators removed. Otherwise your "safe" test instance is leaking on its own.
 
 ### A clone security acceptance gate
 
@@ -265,7 +267,7 @@ Keep a set of standing test accounts, including accounts that should be denied a
 | **Unauthenticated** (no login) | The internet |
 | **Integration user** | A machine identity for one system |
 
-Record effective roles after sign-in, including inherited and automatic grants. With Explicit Roles active, the first login attempt normally gives a user `snc_internal` unless they have `snc_external`. If the first two rows give you the same access, say so. Keep the anonymous test separate. <a href="#ref-316">[316]</a>
+Record effective roles after sign-in, including inherited and automatic grants. With Explicit Roles active, a new user normally receives `snc_internal` on the first login attempt unless already assigned `snc_external`. Check existing external accounts too. Chapter 13 explains what happens when the plugin is activated. If the first two rows give you the same access, say so. Keep the anonymous test separate. <a href="#ref-316">[316]</a>
 
 Test from the bottom up. The most important finding is usually "an account that should see almost nothing can see something it should not." **Never use `admin` to prove that a low-privilege user's access is restricted.** Admin bypasses many of the controls you are trying to measure, and a passing test as admin does not prove low-privilege protection. Use an appropriate test account for each intended permission level and an authorised administrator for configuration inspections and tests of administrator privileges.
 
@@ -292,6 +294,8 @@ Where an example is presented as a named function, define it and call it explici
 A test that no one detects is only half a test. For each door, note whether the attempt showed up where it should: the transaction logs, the SIEM, an alert. A finding of "I read 4,000 records through a weak ACL and nothing fired" is as important as the weak ACL itself, because in a real incident the detection is what buys you time. Involve the security operations team so they are watching, and so the exercise improves their rules, not just your configuration.
 
 **Assess prevention and detection separately.** If a prohibited operation succeeds, the preventive control has failed even if the security team receives an immediate alert. If the agreed design relies on detection alone, say so and check that the alert reached the right people.
+
+**State what the evidence establishes.** A configuration record tells you how something is configured. An observed result tells you what happened under the conditions tested. Where the conclusion depends on identity, execution context, timing or policy, establish those facts before recording a finding.
 
 ### Separation of duties, even in testing
 
@@ -553,7 +557,7 @@ Public access comes from a few places:
 
 | Mechanism | Where it is set | What it exposes |
 |---|---|---|
-| **Public pages** (`sys_public`) | The Public Pages list | Named pages allowed without login |
+| **Public pages** (`sys_public`) | Active entries in the *Public Pages* list | Named pages available without login <a href="#ref-380">[380]</a> |
 | **The `public` role / public ACLs** | ACLs that require the `public` role, or specify no role | Potential guest access; inspect all applicable restrictions and test |
 | **Public Service Portal pages and widgets** | The *Public* flag on a portal page or widget (`sp_page`, `sp_widget`) | Portal content, and the widgets' server scripts, reachable without login |
 | **`isPublic` processors and scripted REST** | A processor or REST resource marked public, or *Requires authentication* off | API endpoints reachable without login |
@@ -572,11 +576,11 @@ Three aspects of the incident are particularly instructive:
 
 1. **It was default.** The widgets were public by default; nobody had to turn anything on.
 2. **It combined with the "empty ACL passes" behaviour** (Chapter 6): at the time, an ACL with no role, condition or script could grant access even to guests. From Xanadu onward, genuinely empty ACLs do not grant access; other applicable rules may still grant it. <a href="#ref-01">[1]</a> <a href="#ref-14">[14]</a>
-3. **The fix involved configuration and vendor-provided widget changes.** ServiceNow added a check (`hasPublicAccess()`) so that the widget verifies the `public` role is explicitly applied, and customers could also unmark the widgets' *Public* flag, add a role not held by guest to the relevant ACLs, or add a `gs.isLoggedIn()` check. There were also clones of the widgets to find (for example in the widget clone list) that needed the same treatment. <a href="#ref-116">[116]</a> <a href="#ref-119">[119]</a>
+3. **The fix had two parts.** As AppOmni reported, ServiceNow tightened existing empty ACLs and added `hasPublicAccess()` to selected widgets. The additional check considers the widget, the requested table and the instance settings. Customers could also clear the widget's *Public* box, require a role the guest user lacked on the relevant ACLs or add a `gs.isLoggedIn()` check. Clones of the affected widgets needed separate review and the same protection. <a href="#ref-116">[116]</a> <a href="#ref-119">[119]</a>
 
-For a public widget, the *Public* flag overrides its *Roles* setting. Check the actual widget implementation, including the public table allow-list where applicable and uses of the SPWidgetAccessControl Script Include; not every widget has the same parameters or controls. <a href="#ref-119">[119]</a> <a href="#ref-122">[122]</a>
+For a public widget, the *Public* flag overrides its *Roles* setting. Review the widget and the table ACLs separately. Check whether the widget uses the public table allow-list or the SPWidgetAccessControl Script Include. The checks and parameters vary between widgets. <a href="#ref-119">[119]</a> <a href="#ref-122">[122]</a> <a href="#ref-379">[379]</a>
 
-The same question applies to any public widget. **What data can an anonymous visitor actually obtain?** Follow what the widget retrieves, which checks apply and what it returns. A later round of the same researcher's work found that many knowledge bases remained exposed, partly because permissive Knowledge User Criteria could allow access, and some public widgets never received the ACL change, so the combination still needs checking today. <a href="#ref-117">[117]</a> <a href="#ref-118">[118]</a> <a href="#ref-116">[116]</a>
+The same question applies to any public widget. **What data can an anonymous visitor actually obtain?** Follow what the widget retrieves, which checks apply and what it returns. A later round of the same researcher's work found that many knowledge bases remained exposed, partly because permissive Knowledge User Criteria could allow access. Some public widgets did not receive the additional widget-level check. Review the combination on your instance today. <a href="#ref-117">[117]</a> <a href="#ref-118">[118]</a> <a href="#ref-116">[116]</a>
 
 ### The front-door checklist
 
@@ -731,7 +735,7 @@ A UI Page with the generated endpoint `/x_hh_badge_print.do` can be requested di
 Securing the page itself takes:
 
 - **A `ui_page` ACL** requiring the role that should use it (the ACL types in Chapter 6 include `ui_page`). Without one, inspect the wildcard `ui_page` ACL and test the effective page access. The `glide.sm.default_mode` property governs wildcard table CRUD ACLs, not UI Page ACLs. Page access and the data permissions enforced by page code are separate checks. <a href="#ref-30">[30]</a> <a href="#ref-24">[24]</a>
-- **A check of the public pages list** (`sys_public`, Chapter 4). A UI Page on that list is reachable with no login at all.
+- **A check of the public pages list** (`sys_public`, Chapter 4). Look for an active entry for the UI Page. An inactive entry does not make the page public. <a href="#ref-380">[380]</a>
 - **Server-side checks inside the page** for anything sensitive, because an ACL on the page is one layer, and the page's own data reads should still enforce access.
 
 ### Door 5: UI Macros multiply one mistake
@@ -1689,10 +1693,12 @@ Three facts shape the review:
 - **`admin` held broadly, or used for daily work.** Administrators should use named accounts with the roles they need, and reach for full `admin` deliberately, not as a standing identity.
 - **Broad OOB roles to meet a narrow need.** Granting `itil` or an application admin role because one task needed one capability. Prefer a narrow custom role.
 - **Direct role grants.** Filter `sys_user_has_role` on `inherited = false`. The row count gives you direct grants. To count accounts, count distinct referenced `sys_user` records. For a headcount, match those accounts to an authoritative person identifier and report non-human and unresolved accounts separately. To find out when access changed, check role history in `sys_audit_role`. With Role Management V2, verify that role auditing was enabled for the period under review. <a href="#ref-320">[320]</a> <a href="#ref-338">[338]</a>
-- **Roles held by inactive users.** A role grant on a disabled account is a leaver-process finding and a reactivation risk.
+- **Roles held by inactive users.** Retained grants can present a risk if an account is reactivated. Check why the account is inactive, who owns it and whether retaining its roles complies with the applicable offboarding or retention policy. <a href="#ref-383">[383]</a>
 - **Powerful platform roles.** Roles that grant broad REST or scripting access, impersonation, or administration of security, scripting or users, including the special administrative roles such as `business_rule_admin`, `script_include_admin` and `ui_action_admin`. Include `flow_designer`: ServiceNow warns that a direct grant is effectively equivalent to `admin` because flows can run as the privileged System User (Chapter 18). Review `flow_designer_scripting` (inline scripting for users who have `flow_designer` or `action_designer`) and `action_designer` (action design, including script steps, with access to actions across application scopes) separately. Include `flow_admin`, which contains all three roles and additional Workflow Studio privileges. <a href="#ref-05">[5]</a> <a href="#ref-06">[6]</a> <a href="#ref-07">[7]</a> Know which ones your instance treats as high-privilege and who holds them, directly or through containment (see *Escalation through the role tree*, below). <a href="#ref-37">[37]</a> <a href="#ref-147">[147]</a>
-- **Internal vs external separation.** The **Explicit Roles** plugin separates internal users (`snc_internal`) from external ones (`snc_external`). Where enabled, the platform assigns the internal role at first login to eligible users, and it cannot contain other roles. Verify effective roles as well as manual grants, and confirm external users are genuinely external. <a href="#ref-316">[316]</a>
+- **Internal and external users.** The **Explicit Roles** plugin distinguishes internal users (`snc_internal`) from external users (`snc_external`). The internal role cannot contain other roles. A new user normally receives it on the first login attempt unless already assigned `snc_external`. <a href="#ref-316">[316]</a>
 - **Standing `security_admin` holders.** Keep the list short, review it, and alert on every elevation, especially outside change windows.
+
+**Existing external users need particular attention.** ServiceNow documents that activating Explicit Roles assigns `snc_internal` to existing users, including external users. Users signed in during activation must sign out and back in for the automatic assignment to take effect. Identify pre-existing external accounts, remove inappropriate `snc_internal` grants and assign `snc_external` where appropriate. Verify effective access after a fresh sign-in. <a href="#ref-316">[316]</a>
 
 ### Impersonation
 
@@ -1786,7 +1792,7 @@ A Harborline review identified 2,300 direct role grants (`inherited = false`), 4
 2. **Map the powerful roles.** Identify who holds `admin`, `security_admin`, `flow_admin`, `flow_designer`, `flow_designer_scripting`, `action_designer`, broad REST roles, user, security or scripting administration roles, or has impersonation privileges.
 3. **Expand the role trees.** For each powerful role, list what it contains, so you review effective access, not names.
 4. **Check elevation.** Is `security_admin` elevated and logged? Does an elevation outside a change window alert the security operations team? Test by elevating as a test admin and confirming the alert fired.
-5. **Check internal/external separation.** Confirm the Explicit Roles plugin's posture and that external users are external.
+5. **Check internal and external access.** Confirm whether Explicit Roles is active. Include external accounts created before activation as well as new ones. Check their effective roles and access after sign-in.
 6. **Measure the leaver gap.** Disable a test user in the identity provider and measure how long until the ServiceNow account is inactive and new access, an existing browser session and existing API tokens are refused. Test token renewal separately, as applicable.
 7. **Follow the roles that everyday users inherit.** Use [Appendix C.4](#audit-c4) to trace the roles contained in `itil`, your own everyday roles and each role assigned to a group. Every code-writing or access-changing role it finds inside an everyday role needs an owner's explanation.
 8. **Test script-field access.** In a clone, distinguish creating a Business Rule, editing your own test record and editing a dedicated record created by someone else. Include UI Actions and the custom fields flagged in the review. Test access to a calculation definition separately from access to its result. Choose a reversible, inert change appropriate to each field's format. Record the account, session, operation, record, field and independently verified value. Use a separate login where impersonation could affect the result. A saved edit proves that particular write. Establish separately whether the field executes and under whose identity. See [Appendix B.7](#probe-b7) for the API test and cleanup. Review Conditional Script Writer group membership, automatic assignment and who manages the group. <a href="#ref-42">[42]</a> <a href="#ref-351">[351]</a>
@@ -3001,7 +3007,9 @@ Most of what goes wrong starts with the request. "Build me a widget that shows a
 - **Give it real context.** The release family, whether the work is in a scoped application or global, the tables and fields involved, the roles and existing ACLs, and the conventions your team follows. Much of what looks like a bug in AI code is a confident guess filling a gap you left: a method that exists in global scope but not in a scoped application (for example `gs.log()`, which scoped applications cannot call), a property name that never existed, an API from an older release.
 - **Plan first, build second, in small pieces.** Ask for a plan, check it, then ask for one piece at a time. Small changes can be reviewed properly; a 1,500-line application generated in one go cannot. Ask, too, whether there is an out-of-the-box way to meet the need before any code is written, because the safest code is the code you did not need (*Designing Within the Walls*, idea 2).
 
-**A house rules file** makes the first habit automatic. Most AI coding tools read a project instruction file (it goes by names such as `AGENTS.md`, `CLAUDE.md` or a tool's "rules"), and Build Agent and the ServiceNow SDK bring their own platform skills and guardrails. Write your organisation's security rules into that file once, so every request starts from them. An example, built from the chapters of this book:
+**A house rules file** gives a coding assistant project-specific guidance. OpenAI Codex builds its instructions from `AGENTS.md` files when it starts, usually once per interactive session. Claude Code loads `CLAUDE.md` files from the working directory and its parents at launch and can load others as it works in subdirectories. <a href="#ref-381">[381]</a> <a href="#ref-382">[382]</a> Build Agent and the ServiceNow SDK bring their own platform skills and guardrails.
+
+Check which instructions the tool loaded for this task. After an edit, refresh the session if necessary and verify that the revised rules apply. Enforce mandatory requirements through independent checks in your development and deployment process. Here is an example drawn from the chapters of this book.
 
 ```text
 # ServiceNow security rules for AI coding assistants (house rules)
@@ -3134,7 +3142,7 @@ Test the process by selecting real changes and checking the evidence:
 
 1. **Pick three recent AI-assisted changes** and trace each through the six layers. Was there a house rules file and a plan? Was the work done outside production, under its own identity? Was there an independent review, and by what? Did deterministic checks run? Did security tests run as a low-privilege user? Did someone other than the requester approve?
 2. **Rattle the features themselves** with the tests from the relevant chapters. If a door opens, the process has a gap as well as the code.
-3. **Review the house rules file** for currency and for hidden characters, and check who can change it.
+3. **Review the house rules file** for currency and for hidden characters, and check who can change it. Confirm that the assistant loaded the intended version for the work under review.
 4. **Identify application files last updated by AI development accounts** using [Appendix C.8](#audit-c8). Check the version history for earlier contributions and confirm that the relevant changes went through review.
 5. **Rerun your known-bad test requests** against the current tool and model, and record whether the output was secure.
 
@@ -3196,7 +3204,7 @@ Run these in a cleaned clone with low-privilege test accounts and unauthenticate
 |---|---|---|---|---|
 | 1 | Client-side controls (3) | On a form, read a "hidden" field, flip a "read-only" one, save a change the UI Policy "prevented"; test list personalisation and inline editing; test client-side GlideRecord in classic UI and Service Portal with allowed and denied synthetic records, fields and queries | Unauthorised write or deletion refused with no persisted change; restricted data not returned or inferred | Review relevant server transactions and audit history where enabled |
 | 2 | Public pages & widgets (4) | Unauthenticated, enumerate public pages, portal pages and public widgets; use a public list widget against a sensitive table | No unauthorised or non-public data accessible to guests | Guest requests visible in logs |
-| 3 | UI Pages & Jelly (5) | Open custom UI Pages directly by URL as a basic user and with no session; probe `sysparm_` parameters with a harmless marker; swap record identifiers; tamper with a hidden field on submit | Page refused unless explicitly authorised; marker shown as text; other users' records refused; server re-checks the change | Direct `.do` requests and parameter probes visible in logs |
+| 3 | UI Pages & Jelly (5) | Open custom UI Pages directly by URL as a basic user and with no session; probe `sysparm_` parameters with a harmless marker; swap record identifiers; tamper with a hidden field on submit | Only authorised pages and records visible. Plain text or approved formatting displayed. Server checks permission for each change. | Direct `.do` requests and parameter probes visible in logs |
 | 4 | Permissive ACLs (6) | As a basic user, read and write sensitive tables via the Table API | Restricted reads denied or records omitted; unauthorised writes refused with no persisted change; positive controls succeed | Unusual table access in SIEM |
 | 5 | Custom tables & fields (7) | As a basic user, read custom tables and sensitive custom fields via list, export and Table API | Restricted records and fields denied or omitted; authorised reads succeed | Access to custom tables baselined |
 | 6 | Inference (8) | As a basic user, infer a sensitive, low-cardinality value from list counts and range filters | Counts do not answer forbidden questions | Range-query patterns visible |
@@ -4591,7 +4599,11 @@ For group assignments, the script reports a direct match if the assigned role ap
 
 Summary mode (`summaryOnly=true`) omits these detail rows. It can still name roles in `GAP` messages and when reporting that a starting role contains no matching roles. Both modes report three figures across all roles, regardless of your lists. They count direct user grants, all grants held by inactive users and direct grants held by inactive users. The third count is included in both of the first two. *Group grants examined* counts assignments, so one group can contribute several to the total. Both modes trace and store paths, which can take considerable time and memory in a large hierarchy.
 
-**Interpreting the results.** The user grant counts come from rows in `sys_user_has_role`. The per-role total includes direct and inherited assignments. The separate active account count includes each active user once per role, however they acquired it. Someone holding two roles counts once in each. Check actual use separately. With Contextual Security: Role Management V2, a single user-role record can represent several inheritance paths. *Inheritance Count* (`inh_count`) tracks repeated inheritance. The assignment count can therefore differ from the number of independent paths that grant the role. Use the *Role Inheritance Map* to investigate an individual user. <a href="#ref-338">[338]</a>
+**Interpreting the results.** The user grant counts come from rows in `sys_user_has_role`. The per-role total includes direct and inherited assignments. The separate active account count includes each active user once per role, however they acquired it. Someone holding two roles counts once in each. Check actual use separately. A grant on an inactive account does not by itself establish an offboarding failure.
+
+With Contextual Security: Role Management V2, a single user-role record can represent several inheritance paths. *Inheritance Count* (`inh_count`) tracks repeated inheritance. The assignment count can therefore differ from the number of independent paths that grant the role. Use the *Role Inheritance Map* to investigate an individual user.
+
+ServiceNow warns that simultaneous changes to role or group assignments can make *Inheritance Count* inaccurate. If you need exact inheritance counts, review `glide.security.inh_count_patcher.enabled` against the guidance for your release. C.4 counts assignment records independently of that field. <a href="#ref-338">[338]</a>
 
 The script follows the roles contained in each starting role and in each role assigned to a group. Include any directly assigned role you want to trace in `startRoles`. Only roles in `powerful` receive individual assignment counts. Paths can also lead to roles ending in `_admin` outside that list. A `GAP` for a missing or ambiguous role means the script could not identify it uniquely. A missing count means the script could not establish how many assignments exist. Verify the role name and visibility, then repeat the review. A reported zero means the query returned no matching assignments. If a role relationship or group grant could not be resolved, check its references. Paths through it may be absent. Ask the owner to explain unexpected paths and record the decision. An application team may legitimately administer its own application.
 
@@ -5255,9 +5267,13 @@ Of the forty files in the opening example, suppose the script examined the sourc
 
 A file can count as *Source examined* even when the field that changed was never read. For example, the script can read a UI Action’s *Script* and miss a change to its *Condition*. Compare the fields that changed with those listed in `codeFields`. Review UI Action conditions and dictionary calculations separately. C.5 identifies calculation definitions but does not examine their change history. <a href="#ref-313">[313]</a> <a href="#ref-237">[237]</a> <a href="#ref-350">[350]</a>
 
+The request parameter check is selective too. It looks for `getParameter()` and misses the `RP.getParameterValue()` call in Chapter 5 that C.1 recognises. *No matching patterns* does not rule out the use of request parameters.
+
 The log identifies matching patterns without reproducing the source text. A match alone does not establish a security issue. Read the surrounding code to see whether the operation is appropriate and the necessary authorisation checks are in place. Consider whether automation, stored data, scheduled jobs or integrations can reach the code indirectly.
 
-The script selects only application files whose most recent update was made during the review period by a user listed in the `accounts` parameter. Compare the relevant file versions and check the deployment records before attributing a change. <a href="#ref-350">[350]</a> If a tool uses a developer's account, review the relevant application or update set with the developer, if possible. The `sys_metadata` search covers application files. <a href="#ref-375">[375]</a> Data changes and other configuration changes must be investigated separately.
+The script selects only application files whose most recent update was made during the review period by a user listed in the `accounts` parameter. The `sys_id` identifies the file. If someone saves the file between reads, the source may be newer than the reported update. Where reliable, compare *Updates*, *Updated by* and *Updated* for both reads. Repeat the check if they differ. Matching values alone cannot prove that both reads captured the same revision. <a href="#ref-384">[384]</a>
+
+Compare the relevant file versions and check the deployment records before attributing a change. <a href="#ref-350">[350]</a> If a tool uses a developer's account, review the relevant application or update set with the developer, if possible. The `sys_metadata` search covers application files. <a href="#ref-375">[375]</a> Data changes and other configuration changes must be investigated separately.
 
 ## Glossary
 
@@ -5541,7 +5557,7 @@ The script selects only application files whose most recent update was made duri
 
 **Harvest now, decrypt later**: Recording encrypted traffic today to decrypt it once quantum computers can break today's key exchange.
 
-**House rules file**: A reviewed project instruction file that AI coding assistants read before every request, holding the organisation's security rules.
+**House rules file**: A reviewed project instruction file that gives an AI coding assistant guidance, including the organisation’s security rules. When the assistant loads it depends on the tool and the task. <a href="#ref-381">[381]</a> <a href="#ref-382">[382]</a>
 
 **Inference**: Learning a value a user cannot read directly, from counts, query behaviour or other side effects.
 
@@ -5567,7 +5583,7 @@ The script selects only application files whose most recent update was made duri
 
 **Prompt injection**: Instructions placed in text an AI model reads, to make it ignore its rules. *Second-order* prompt injection steers one agent into recruiting another, more privileged one.
 
-**Public page / public widget**: A page listed in `sys_public` or a Service Portal page or widget marked *Public*. Check what is reachable anonymously and which data the server returns. <a href="#ref-122">[122]</a>
+**Public page / public widget**: A UI Page with an active entry in `sys_public`, or a Service Portal page or widget marked *Public*. Check what is reachable anonymously and which data the server returns. <a href="#ref-380">[380]</a> <a href="#ref-123">[123]</a> <a href="#ref-122">[122]</a>
 
 **Query ACL**: An ACL with operation `query_match` (match operators, including equality, inequality and emptiness) or `query_range` (including range, pattern and sort operations) that controls query capabilities where enforced, used against inference.
 
@@ -6745,6 +6761,24 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 
 **<span id="ref-378">[378]</span>** ServiceNow documentation: *MID Server IPKI reference*.  
 <https://www.servicenow.com/docs/r/servicenow-platform/mid-server/mid-server-ipki-reference.html>
+
+**<span id="ref-379">[379]</span>** ServiceNow documentation: *Configure service portal widgets table allow list*.  
+<https://www.servicenow.com/docs/r/platform-security/instance-security-hardening-settings/sc-configure-service-portal-widgets-table-allow-list.html>
+
+**<span id="ref-380">[380]</span>** ServiceNow documentation: *Make UI pages public or private*.  
+<https://www.servicenow.com/docs/r/platform-security/authentication/t_MakeAPagePublic.html>
+
+**<span id="ref-381">[381]</span>** OpenAI documentation: *Custom instructions with AGENTS.md*.  
+<https://learn.chatgpt.com/docs/agent-configuration/agents-md>
+
+**<span id="ref-382">[382]</span>** Anthropic documentation: *Set up Claude Code in a monorepo or large codebase*.  
+<https://code.claude.com/docs/en/large-codebases>
+
+**<span id="ref-383">[383]</span>** ServiceNow documentation: *Managing user sessions*.  
+<https://www.servicenow.com/docs/r/platform-administration/user-administration/c_ManageUserSessions.html>
+
+**<span id="ref-384">[384]</span>** ServiceNow documentation: *Global default fields*.  
+<https://www.servicenow.com/docs/r/platform-administration/table-administration-and-data-management/r_GlobalDefaultFields.html>
 
 **Further reading by topic**
 

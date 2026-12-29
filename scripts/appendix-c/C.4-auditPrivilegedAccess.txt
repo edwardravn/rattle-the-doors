@@ -3,6 +3,10 @@
  * opening counts cover all roles. A reported path is the first one found for a given
  * starting role and destination.
  *
+ * Counts assignment records independently of the Inheritance Count field.
+ * A grant on an inactive account needs review against ownership and policy
+ * before it can be classified as an offboarding failure.
+ *
  * Omit an argument or pass null, undefined or a blank string to keep its default. An
  * empty array also restores the default list. Use an array for multiple values.
  *

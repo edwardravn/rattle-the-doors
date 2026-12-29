@@ -3,6 +3,12 @@
  * UTC period. Examines the current source and reports coverage separately from
  * matches. Version history is needed to attribute a change.
  *
+ * The request parameter check covers getParameter() but not the
+ * RP.getParameterValue() example in Chapter 5. No match does not rule out
+ * request parameters. The two reads check file identity, not revision identity.
+ * If the file changes during the review, repeat the check and compare versions
+ * before attributing changes to an account.
+ *
  * Omit an argument or pass null, undefined or a blank string to keep its default. An
  * empty array also restores the default list. Use an array for multiple values.
  *
