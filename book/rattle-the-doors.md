@@ -192,7 +192,7 @@ The fix was a field-level read ACL restricted to the HR role, plus an applicable
 
 First establish who should be able to read or change the field, and through which interfaces. A field may be read-only on an employee's form but editable through an approved integration. Where a UI Policy or Client Script hides a field, makes it read-only or requires a value, ask three questions:
 
-1. **Can I read the value anyway?** Add the field as a list column; request the record through the Table API; call any GlideAjax method that returns the record. If the user receives a value they should not be able to read, the confidentiality requirement has failed on that path.
+1. **Can I read the value anyway?** Compare the form responses for an authorised account and a restricted account. Did either receive the value even though the form hid it? Check the list column, the Table API response and any relevant GlideAjax reply as well. If a user receives a value they should not be able to read, the confidentiality requirement has failed on that path.
 2. **Can I change a read-only field anyway?** Update it through the Table API or a REST call. If a change that should have been refused persists, the restriction has not been enforced on that path.
 3. **Can I skip a mandatory field anyway?** Omit it when creating a test record through the API. If the record saves, read the field back through an authorised route. If it is still empty where the requirement applies, the check failed. If the field contains a value, find out what supplied it and whether it meets the business requirement. <a href="#ref-237">[237]</a> <a href="#ref-287">[287]</a>
 
@@ -216,7 +216,7 @@ Appendix B gives representative browser-console and API commands, with the safet
 ::: {.security}
 **The security lens**
 
-- **Design every server endpoint for a hostile caller.** The form is the friendly caller. The attacker uses `curl`, the browser console and the API.
+- **Design every server endpoint for an untrusted caller.** Apply the same authorisation and validation checks whether the request comes from a form, the browser console or an API client such as `curl`. The server must establish who is making the request and what they may do.
 - **The gap between hidden and protected is invisible in the configuration.** You cannot see it on the UI Policy form; you can only see it by testing. That is why this book exists.
 - **Physical consequences sit behind the same boundary.** If a Client Script is the only "lock" on a field that feeds a badge system, a direct API can change how the field behaves and, downstream, how a door behaves. Protect it with an ACL, and validate it server-side where it is consumed.
 :::
@@ -332,6 +332,8 @@ If the expected alert does not arrive within the agreed period, record that obse
 **Distinguish policy, configuration, enforcement and evidence.** Policy describes what should happen. Configuration shows what is set. A test shows what happened under the conditions tested. An enabled setting may have exceptions. A control may issue a warning without preventing an operation. A log may show that an operation took place without recording everything it involved. Before recording a finding, establish which policy applied, who acted, in what execution context and when. Record what the control actually did and what the evidence leaves uncertain.
 
 **Establish the prerequisites.** Before interpreting a result, confirm that the account held the permissions needed for the test, that the relevant feature was available and enabled, and that the operation reached the control you intended to assess. If a missing prerequisite stopped the operation, the result tells you little about that control.
+
+**Establish whether the control runs.** A correctly written condition cannot protect an operation that never evaluates it. Identify where the control is configured, which component evaluates it and under what circumstances. A successful check on one execution path does not establish that the same control runs on another. Chapter 5 gives an example involving Jelly.
 
 ### Separation of duties, even in testing
 
@@ -705,7 +707,7 @@ A UI Page has three parts, and each one is a door:
 
 Three features of Jelly matter for security:
 
-1. **It writes values directly into the page.** `${expression}` inserts a value during *phase one* of rendering; `$[expression]` inserts it during *phase two*. Tags prefixed `j:` and `g:` run in phase one, and `j2:` and `g2:` in phase two. If the value came from a user (a field, a URL parameter, a name) and is not escaped for where it lands, the browser may interpret it as markup or code, depending on the context. <a href="#ref-126">[126]</a>
+1. **It writes values directly into the page.** In two-phase rendering, `${expression}` inserts a value during *phase one* and `$[expression]` during *phase two*. Tags prefixed `j:` and `g:` run in phase one, and `j2:` and `g2:` in phase two. If the value came from a user (a field, a URL parameter, a name) and is not escaped for where it lands, the browser may interpret it as markup or code, depending on the context. <a href="#ref-126">[126]</a>
 2. **`<g:evaluate>` runs server-side code in the context of the request.** Like a Script Include, it can use plain `GlideRecord`, which does not automatically enforce record and field ACLs (idea 4). A page might use a value to make an internal decision. Trace what it actually returns, renders or otherwise discloses, and check the authorisation on each path. <a href="#ref-125">[125]</a> <a href="#ref-203">[203]</a>
 3. **Anything in the URL is the user's to change.** Parameters prefixed `sysparm_` are available to the page as variables and through `RP.getParameterValue()`. They are input, exactly like a form field, and the page should treat them that way.
 
@@ -740,14 +742,17 @@ Compare the unsafe pattern with the safer alternative:
 ```xml
 <!-- SAFER: no no_escape; explicit HTML escaping in the body -->
 <g:evaluate var="jvar_title">
-    var t = RP.getParameterValue('sysparm_title') + '';
-    t.length > 100 ? t.substring(0, 100) : t;
+    var t = RP.getParameterValue('sysparm_title');
+    t = t == null ? '' : String(t);
+    t.length > 100 ? 'Untitled' : t;
 </g:evaluate>
 <h2>${HTML:jvar_title}</h2>
 
 ```
 
-**Security notes on this code.** The safer version displays the parameter as HTML text, with explicit HTML escaping and the applicable escaping properties. It still treats the parameter as untrusted: it limits length, and in real code you would also restrict it to the characters a title needs. If JavaScript needs the value, use a safe data-transfer mechanism rather than inserting it into an inline script. If you genuinely must render stored HTML, sanitise it on the server with a vetted HTML sanitiser before output, and never wrap a URL parameter in no_escape.
+**Security notes on this code.** The safer version displays the title as HTML text with explicit HTML escaping and the applicable escaping properties. If `getParameterValue()` returns `null` or `undefined`, the example uses an empty string. For a title longer than 100 UTF-16 code units it displays *Untitled*. Some characters occupy two code units. Cutting the string at the hundredth unit could split such a character in two. The limit is illustrative. Apply your application's length and character requirements and keep the output escaping. <a href="#ref-442">[442]</a> <a href="#ref-443">[443]</a>
+
+If JavaScript needs the value, use a safe data-transfer mechanism rather than inserting it into an inline script. If you genuinely must render stored HTML, sanitise it on the server with a vetted HTML sanitiser before output, and never wrap a URL parameter in `no_escape`.
 
 ### Door 2: the URL is input (reflected XSS, IDOR and query injection)
 
@@ -794,7 +799,15 @@ A **UI Macro** is a reusable Jelly fragment, included in forms (often as a **for
 
 ### Phase one, phase two and caching
 
-ServiceNow documents that phase-one output (the `j:` and `g:` tags and `${}`) is cached, *except when used in a UI Page*, while phase-two output is never cached. In a UI Page this mostly affects correctness and performance. In UI Macros and other cached contexts it can affect security: a role check, a user-specific value or a "may this user see this?" decision made in phase one can outlive the request it was made for. The safe rule is simple: **make per-request and per-user decisions in phase two** (`g2:evaluate`, `$[...]`), and verify the caching behaviour of a given macro on your own release rather than relying on this book. <a href="#ref-126">[126]</a> <a href="#ref-131">[131]</a> <a href="#ref-132">[132]</a>
+ServiceNow documents that phase-one output (`j:` and `g:` tags and `${}` expressions) is normally cached, except in a UI Page. Phase-two output is never cached. In a UI Page the distinction mostly affects correctness and performance. In a cached UI Macro, a user-specific value or the result of a role check can outlive the request that produced it. <a href="#ref-126">[126]</a> <a href="#ref-131">[131]</a> <a href="#ref-132">[132]</a>
+
+**First check which phases run.** Keep request-specific presentation logic out of cached output. Where the renderer supports phase two, you can use `g2:evaluate` and `$[...]` for that logic. Verify how the macro is cached on your release. <a href="#ref-126">[126]</a>
+
+**Service Catalog variables are an exception.** In the Brazil release, ServiceNow specifies phase-one Jelly only for UI Macros added as variables. Phase-two markup in the macro can appear as ordinary content on the page. A permission check placed there never runs. <a href="#ref-440">[440]</a> <a href="#ref-441">[441]</a>
+
+**Check the CMS configuration as well.** For Content Type (`content_type`) and Dynamic Content (`content_block_programmatic`) records, check that *Two phase* is selected on the content form before relying on phase-two tags. <a href="#ref-128">[128]</a>
+
+Whatever the rendering context, enforce the caller's permissions on the server before returning protected information. Hiding the information on the page cannot undo its disclosure.
 
 ### Example: the badge-printing page that printed too much
 
@@ -2172,14 +2185,17 @@ A temporary exception to a security setting should have a named owner, business 
 
 ### Audit you can switch off
 
-Chapter 2's rule, "make sure blue sees red", depends on the instance recording what happened. Auditing on ServiceNow is configuration, and configuration can be changed. The switches worth knowing, as ServiceNow documents them: <a href="#ref-48">[48]</a> <a href="#ref-49">[49]</a>
+Chapter 2's rule, "make sure blue sees red", depends on the instance recording what happened. Auditing on ServiceNow is configuration, and configuration can be changed. ServiceNow documents different rules for ordinary changes and deletions. <a href="#ref-48">[48]</a> <a href="#ref-49">[49]</a>
 
-- **Auditing is per table.** Tables are audited only if auditing is enabled for them, and it does not automatically flow between parent and child tables.
-- **Fields can be excluded** with the `no_audit` dictionary attribute, and deletions from forms stop being audited when the table carries `no_audit_delete`.
-- **Properties change deletion auditing:** `glide.db.audit.ignore.delete` lists tables whose list deletions are not audited, and `glide.ui.audit_deleted_tables` decides which system tables have deletions audited. <a href="#ref-49">[49]</a>
+- **Ordinary changes.** Check the audit setting on each relevant table. Parent and child tables do not inherit one another's audit flags. The `no_audit` dictionary attribute can exclude individual fields.
+- **Deletions from forms.** ServiceNow documents that individual record deletions from a form are audited by default unless the table's `no_audit_delete` dictionary attribute prevents it.
+- **Deletions from lists.** ServiceNow documents that list deletions are audited when *Audit* is selected on the table's dictionary entry and the table is outside the exclusions specified by `glide.db.audit.ignore.delete`.
+- **System tables.** ServiceNow excludes deletions from system tables by default. Check `glide.ui.audit_deleted_tables` to establish which system tables are included. <a href="#ref-48">[48]</a> <a href="#ref-49">[49]</a>
 - **Some update paths can suppress ordinary auditing**, including upgrade processes and certain imports or scripted UI Pages. For transform maps, the *Run Business Rules* setting governs associated engines, including auditing; scripts can also suppress workflow/audit processing. Test the actual path rather than assuming all such updates are unaudited. <a href="#ref-48">[48]</a> <a href="#ref-49">[49]</a> <a href="#ref-219">[219]</a> <a href="#ref-220">[220]</a>
 
 A UI Page's processing script or an import transform can therefore leave gaps in audit history, depending on the configuration and APIs used. Confirm ordinary audit evidence and add independent monitoring where needed.
+
+ServiceNow also describes deletion auditing as enabled by default for forms, lists and scripted or scheduled operations. Check the specific rules above and verify what was recorded for each relevant path, including automated deletions. An audit record for a deletion from a form does not establish that a scheduled job leaves the same evidence. <a href="#ref-48">[48]</a>
 
 What to check:
 
@@ -2192,7 +2208,7 @@ What to check:
 
 In the Dictionary (`sys_dictionary`), filter *Attributes* for entries containing `no_audit`. This also finds `no_audit_delete`. Display the table, element, attributes and update time, with the newest changes first. Check the exact attribute and its value. A blank element can indicate a table entry.
 
-Out-of-the-box tables carry many of these attributes for good performance reasons, so focus on sensitive tables and on attributes your own teams added. Check related attribute records where available. Distinguish a field excluded from change auditing by `no_audit` from a table where `no_audit_delete` suppresses deletion auditing. Verify the effect for the operation you are reviewing. <a href="#ref-48">[48]</a>
+Out-of-the-box tables carry many of these attributes for good performance reasons, so focus on sensitive tables and on attributes your own teams added. Check related attribute records where available. Distinguish a field excluded from change auditing by `no_audit` from a table where `no_audit_delete` suppresses auditing of individual deletions from a form. Verify the effect for the operation you are reviewing. <a href="#ref-48">[48]</a>
 
 **Test:** in a clone, change a test record on an audited sensitive table through an import set and look at its history. Test the transform map with the *Run Business Rules* setting both enabled and disabled and inspect the resulting history; add independent logging if the expected audit is absent.
 
@@ -3684,7 +3700,7 @@ Twenty-four questions, with the points a strong answer covers.
 10. **How does ServiceNow GraphQL security work?** Check endpoint authentication, namespaces and GraphQL ACLs. Trace each field through its resolver or parent data source and test record and field permissions. Check guest access, mutation effects, argument handling and query cost. Keep introspection off in production (Chapter 11).
 11. **Where do roles and properties go wrong?** Direct grants, everyday admin, role trees, elevation; properties as a quiet attack surface and who can write them (Chapters 13, 14).
 12. **How can an ordinary fulfiller end up able to write code?** An everyday role containing a code-writing role (`business_rule_admin`, `script_include_admin`, `ui_action_admin`, `personalize_dictionary`) identified by tracing role containment; delegated development with scripting or update set rights; script fields on custom tables with no field write ACL; `javascript:` in the dictionary; server code that writes records with plain `GlideRecord`; on Zurich or later, a Conditional Script Writer group that auto-assignment has filled (Chapter 13).
-13. **How can SSO and auditing be sidestepped?** An active account permitted to sign in locally may avoid IdP-only checks. Verify Account Recovery, local MFA and deactivation on departure. Auditing is per table, excludable by `no_audit` and deletion properties, and can be suppressed by certain import, upgrade or scripted update paths; XML external entities need the allow-list or must be switched off; the SIEM is a second copy of sensitive data and only sees what the instance records (Chapter 14).
+13. **How can SSO and auditing be sidestepped?** An active account permitted to sign in locally may avoid IdP-only checks. Verify Account Recovery, local MFA and deactivation on departure. Check table and field auditing, including `no_audit` exclusions. Review deletion auditing separately for forms, lists and system tables. Some imports, upgrades and scripted operations can suppress ordinary change auditing. Confirm what was recorded. Restrict XML external entities to the allow-list or switch them off. The SIEM holds a second copy of sensitive data and sees only what the instance records (Chapter 14).
 14. **How do you approach encryption and post-quantum readiness?** For field encryption, module access policies as decryption ACLs, tested with authenticated accounts and impersonation separately; check exposure through plaintext copies; approved symmetric specs, preferring AES-256 where appropriate; inventory of RSA and elliptic-curve keys and certificates, with migration plans distinguishing key establishment (ML-KEM) from digital signatures (ML-DSA) and verifying vendor support; CLE end of support December 2028; removal of secrets from scripts; approved recurring secret scans of external systems, with rotation or revocation of confirmed exposed credentials; restrictions on code-writing privileges and module-specific decryption authority (Chapter 15).
 15. **Is the MID Server a risk if it only connects outbound?** It can run accepted ECC Queue instructions, with network reach and credentials: who holds `mid_server` and can write the queue, custom code that queues work (command injection), MID Script Includes, script files and JARs, credential access protection, extension listeners and spoofed events, MID identity and validation, host hardening and outbound limits (Chapter 16).
 16. **What do you check first on AI agents?** Invocation ACL and channels (BodySnatcher); dynamic user versus AI user and role masking; narrow, supervised tools, the autonomous override property, teams and discoverability (second-order prompt injection); who can build agents, tools, quick actions and templates; what the agent reads and AI Guardian; model provider, MCP and AI Gateway; transcripts and limits (Chapter 12).
@@ -6045,9 +6061,9 @@ If a concurrent edit was possible, repeat the check while changes are paused. Ch
 
 **Instance Scan**: ServiceNow's built-in configuration scanner for performance, security and upgradability issues, extendable with custom checks.
 
-**Introspection**: A way of querying schema metadata. The result depends on what the authorised query requests. ServiceNow disables it by default. <a href="#ref-141">[141]</a>
+**Introspection**: A way of querying schema metadata. The result depends on what the authorised query requests. ServiceNow disables it by default. <a href="#ref-140">[140]</a> <a href="#ref-141">[141]</a>
 
-**Jelly**: The XML-based server-side template language (Apache Jelly, extended by ServiceNow) used by UI pages, UI macros and CMS content. It renders in two phases: `j:`/`g:` tags and `${}` in phase one, `j2:`/`g2:` tags and `$[]` in phase two.
+**Jelly**: The XML-based server-side template language (Apache Jelly, extended by ServiceNow) used by UI Pages, UI Macros and CMS content. Depending on the rendering context and configuration, Jelly can run in two phases. The `j:` and `g:` tags and `${}` expressions belong to phase one, and the `j2:` and `g2:` tags and `$[]` expressions to phase two. See Chapter 5 for exceptions. <a href="#ref-126">[126]</a> <a href="#ref-128">[128]</a> <a href="#ref-440">[440]</a>
 
 **`list_edit`**: ACL operation that controls inline list editing in addition to the applicable write permission. It does not by itself prevent writes through other access paths.
 
@@ -7427,6 +7443,18 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 **<span id="ref-439">[439]</span>** CVE Program: *CVE-2025-3648: Data Inference in Now Platform via Conditional ACLs*. Assigning authority: ServiceNow.  
 <https://github.com/CVEProject/cvelistV5/blob/main/cves/2025/3xxx/CVE-2025-3648.json>
 
+**<span id="ref-440">[440]</span>** ServiceNow documentation: *Custom and Custom with label* (Service Catalog, Brazil).  
+<https://www.servicenow.com/docs/r/servicenow-platform/service-catalog/custom.html>
+
+**<span id="ref-441">[441]</span>** ServiceNow documentation: *UI page* (Service Catalog variables, Brazil).  
+<https://www.servicenow.com/docs/r/servicenow-platform/service-catalog/ui-page.html>
+
+**<span id="ref-442">[442]</span>** Ecma International: *ECMAScript Language Specification*, section 6.1.4, *The String Type*.  
+<https://tc39.es/ecma262/multipage/ecmascript-data-types-and-values.html#sec-ecmascript-language-types-string-type>
+
+**<span id="ref-443">[443]</span>** ServiceNow documentation: *RenderProperties - Global*, `getParameterValue()` (Brazil).  
+<https://www.servicenow.com/docs/r/api-reference/server-api-reference/RenderProperties-API.html>
+
 **Further reading by topic**
 
 - ServiceNow documentation and Support on Service Portal client APIs, historical client-side GlideRecord behaviour and ACL debugging. <a href="#ref-308">[308]</a> <a href="#ref-309">[309]</a> <a href="#ref-310">[310]</a>
@@ -7515,6 +7543,9 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 **UI pages and Jelly**
 
 - ServiceNow documentation on Jelly tags (including `g:evaluate`, `g:no_escape` and the `NOESC` prefix), extensions to Jelly syntax (phase one and phase two, and which phase is cached), Jelly escaping types, and Content Management and the Apache Jelly engine. <a href="#ref-125">[125]</a> <a href="#ref-126">[126]</a> <a href="#ref-127">[127]</a> <a href="#ref-128">[128]</a>
+
+- Service Catalog variables and phase-one Jelly in UI Macros. <a href="#ref-440">[440]</a> <a href="#ref-441">[441]</a>
+- JavaScript strings, UTF-16 code units and URL parameters in UI Pages. <a href="#ref-442">[442]</a> <a href="#ref-443">[443]</a>
 - ServiceNow instance security hardening documentation for "Escape jelly script" (`glide.ui.escape_all_script`) and "Escape XML markup" (`glide.ui.escape_text`), including the safe-harbour note on the latter. <a href="#ref-129">[129]</a> <a href="#ref-130">[130]</a>
 - ServiceNow Community articles on Jelly's two phases ("Jelly: a tale of two phases" and "Jelly: the second phase of madness"). <a href="#ref-131">[131]</a> <a href="#ref-132">[132]</a>
 - The OWASP Cross Site Scripting Prevention Cheat Sheet, for context-specific output encoding in general. <a href="#ref-133">[133]</a>
