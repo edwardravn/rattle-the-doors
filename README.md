@@ -17,7 +17,7 @@ It is written for ServiceNow administrators, developers, platform owners, archit
 
 ## Read or download
 
-- **PDF:** download it from the [Releases](https://github.com/edwardravn/rattle-the-doors/releases) page.
+- **PDF:** download it from the [Releases](https://github.com/edwardravn/rattle-the-doors/releases) page. An optional zip archive ("Rattle_the_Doors_Appendix_C.zip") contains the scripts in Appendix C as text files.
 - **Source:** the whole book is one Markdown file, [`book/rattle-the-doors.md`](book/rattle-the-doors.md). GitHub renders it, though the coloured callout boxes appear as plain paragraphs marked `:::`, so the PDF is nicer to read.
 
 ## What's inside

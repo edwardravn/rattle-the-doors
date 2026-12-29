@@ -2,6 +2,10 @@
 
 All notable changes to the book are recorded here. Versions follow the date of publication.
 
+## 1.0.1 — 29 December 2026
+
+- Corrected and expanded the technical guidance following further reviews.
+
 ## 1.0 — December 2026
 
 First public edition: 24 chapters in nine parts, two appendices, a glossary and sources, checked against public ServiceNow documentation for the Australia release family (Brazil arriving).

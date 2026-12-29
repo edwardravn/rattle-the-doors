@@ -5,8 +5,8 @@ title: "Rattle the Doors: ServiceNow configuration security, and how to prove yo
 authors:
   - family-names: Ravn
     given-names: Edward
-version: "1.0"
-date-released: 2026-12-21
+version: "1.0.1"
+date-released: 2026-12-29
 license: CC-BY-4.0
 repository-code: "https://github.com/edwardravn/rattle-the-doors"
 keywords:

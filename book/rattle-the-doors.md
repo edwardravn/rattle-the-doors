@@ -277,7 +277,7 @@ Test from the bottom up. The most important finding is usually "an account that 
 
 ### What to record
 
-A configuration tells you what should happen. A test tells you what happened under the conditions you tested. Establishing why it happened may require additional evidence.
+Use the applicable policy or approved security requirement to establish the expected result. Record how the control is configured and what happened under the conditions tested. Explaining why it happened may require additional evidence.
 
 **Make sure the test can fail.** Would the test still pass if the protection failed? Give it a sample with a known fault and check that it fails for the reason you expected. Restore the correct sample and confirm that it passes again. Chapter 24 shows how to do this without changing the controls on your instance.
 
@@ -315,15 +315,15 @@ A record may be readable, accurate and relevant without being an authoritative s
 
 **Consider the cumulative effect.** Several individually authorised operations can together exceed someone's authority. When a policy sets a limit, ask what it applies to. Is it each request, the total refunded on one order or all the expenditure on a project over a given period? Chapters 18 and 21 show why the distinction matters. <a href="#ref-426">[426]</a>
 
+**Check the boundary.** Where a requirement specifies a threshold, establish whether it includes the boundary itself. Test values immediately below it, exactly at it and immediately above it. Chapter 21 gives a purchasing example.
+
 ### Make sure blue sees red
 
 A test that no one detects is only half a test. For each door, note whether the attempt showed up where it should: the transaction logs, the SIEM, an alert. A finding of "I read 4,000 records through a weak ACL and nothing fired" is as important as the weak ACL itself, because in a real incident the detection is what buys you time. Involve the security operations team so they are watching, and so the exercise improves their rules, not just your configuration.
 
 **Assess prevention and detection separately.** If a prohibited operation succeeds, the preventive control has failed even if the security team receives an immediate alert. If the agreed design relies on detection alone, say so and check that the alert reached the right people.
 
-**State what the evidence establishes.** A configuration record tells you how something is configured. An observed result tells you what happened under the conditions tested. Where the conclusion depends on identity, execution context, timing or policy, establish those facts before recording a finding.
-
-**Distinguish policy, configuration, enforcement and evidence.** Policy describes what should happen. Configuration shows what is set. A test shows what happened under the conditions tested. A setting may be enabled while exceptions remain in effect. A control may issue a warning without preventing an operation. A log may show that an operation took place without recording everything it involved. Record what the control actually did and what the evidence leaves uncertain.
+**Distinguish policy, configuration, enforcement and evidence.** Policy describes what should happen. Configuration shows what is set. A test shows what happened under the conditions tested. An enabled setting may have exceptions. A control may issue a warning without preventing an operation. A log may show that an operation took place without recording everything it involved. Before recording a finding, establish which policy applied, who acted, in what execution context and when. Record what the control actually did and what the evidence leaves uncertain.
 
 **Establish the prerequisites.** Before interpreting a result, confirm that the account held the permissions needed for the test, that the relevant feature was available and enabled, and that the operation reached the control you intended to assess. If a missing prerequisite stopped the operation, the result tells you little about that control.
 
@@ -1076,7 +1076,7 @@ ServiceNow provides query-time controls as well as separate Deny-Unless authoris
 
 | Mechanism | What it does | Where to use it |
 |---|---|---|
-| **query ACLs** | Control who may *query* on a field, with operations `query_match` (match operators such as equality, inequality, membership and emptiness) and `query_range` (other operators, including ranges, contains and sorting). Failing restricts those query capabilities | Fields where a user may legitimately see their own row but should not be able to probe others' by range, such as salary |
+| **query ACLs** | Control who may query a field. `query_match` covers operators such as equals, not equal to, membership and emptiness. `query_range` covers other operators, including ordered comparisons and contains. It also governs sorting. Failing an ACL restricts the corresponding operations | Fields where a user may legitimately see their own row but should not be able to probe others' by range, such as salary |
 | **Security data filters (SDF)** | Where enforced, filter out restricted rows within the query, before counting or returning them | Tables where the *existence* of a row is itself sensitive |
 | **Deny-Unless ACLs** | Deny if an applicable mandatory restriction fails; passing allows further evaluation (see Chapter 6 for the no-matching-Allow-If case); not a query-time row filter | Restrictions that other Allow-If rules must not override |
 
@@ -1676,7 +1676,9 @@ Common findings include AI users holding `admin`, `security_admin` or broad appl
 Enforce least privilege in each of the tools an agent can call:
 
 - **Narrow tools beat generic ones.** A tool that "updates any record" turns an agent into a general write API. A tool that clears one flag on one table, implemented as a flow with its own checks, does not.
-- **Supervised beats autonomous for writes.** Each tool can run autonomously or **supervised**, with a person confirming before it runs, and tools can have a maximum number of automatic executions. The property `sn_aia.enable_usecase_tool_execution_mode_override` (off by default) allows an agentic workflow to run all its tools autonomously, even those configured for supervision. Leave the override off unless a review establishes a need for it. Check the effective execution mode and the maximum number of automatic executions separately. <a href="#ref-80">[80]</a>
+- **Supervised beats autonomous for writes.** Check which execution modes each tool supports. In supervised mode, a person confirms the action before the tool runs. Where the mode is configurable, check the tool setting, any workflow override and what actually happens. Check the limit on automatic executions separately. <a href="#ref-80">[80]</a>
+- **What does the agent actually write?** In the Brazil release, ServiceNow says that *Set Change Field* and *Set chosen Change Fields* always run under supervision in the *Assess quality of a change request* workflow. The autonomous version of the change quality assessor recommends improvements without applying the suggested values to fields such as *Impact* or *Priority*. It still adds a work note and records the assessment in the *AI Change Quality Scores* table. <a href="#ref-435">[435]</a>
+- **Check the workflow override.** ServiceNow describes `sn_aia.enable_usecase_tool_execution_mode_override` (off by default) as allowing a workflow to run autonomously even when tools are configured for supervision. The documentation does not explain how the override interacts with the two tools above. Leave it off unless a review establishes a need for it. <a href="#ref-80">[80]</a> <a href="#ref-435">[435]</a>
 - **Team membership and discoverability influence which agents can recruit one another.** In AppOmni's 2025 study, the default settings put agents published to the same channel on the same team and made them discoverable. The model supported agent discovery. In those circumstances, an agent reading text supplied by an outsider could recruit a more powerful agent on its team. The researchers called it **second-order prompt injection**, and it worked even with prompt-injection protection enabled. Costello reports that ServiceNow confirmed the behaviour was intended and clarified it in the platform documentation. <a href="#ref-82">[82]</a> Check team membership and discovery settings separately. Put agents with different privileges in separate teams and switch off discoverability where it is unnecessary.
 - **Check what one agent accepts from another.** An expense agent reads the receipts and a second agent reports that the claim is "compliant". Before the payment tool acts, what establishes that the right policy applied and that any required exception was approved? Pass a reference to the claim where possible. The tool can then check the authoritative records under the appropriate permissions, retrieving only the information it needs. <a href="#ref-426">[426]</a>
 
@@ -1721,9 +1723,15 @@ Someone who can influence what the agent retrieves may be able to steer its answ
 
 **Relevance is not authority.** A frequently consulted guide to claiming travel expenses may match an employee's question more closely than the current travel policy does. Search ranking does not determine which source governs the decision. Several copies of the same guide may crowd out the policy without providing any independent confirmation. <a href="#ref-427">[427]</a>
 
-ServiceNow documents how AI Search uses aggregated user interactions to tune the way it ranks results for each search profile. A change in ranking does not imply that the underlying language model has been retrained. Review the search sources and result improvement rules for the profile in use. Where available, use *Search Preview* to examine the scores. ServiceNow Otto Genius Results can draw on the most relevant matches, and the answer in a conversation can differ from the results in the portal. Check which sources informed the answer. <a href="#ref-430">[430]</a> <a href="#ref-431">[431]</a>
+ServiceNow documents how AI Search uses aggregated user interactions to tune the way it ranks results for each search profile. A change in ranking does not imply that the underlying language model has been retrained. <a href="#ref-430">[430]</a>
 
-**Follow information through republication.** ServiceNow Otto can draft a knowledge article from an incident or a customer service case. Suppose a customer describes a one-off refund as company policy. If that statement survives the review and the article is published, another agent may later cite the article in support of the same claim. The case and the article have a single source. <a href="#ref-427">[427]</a> <a href="#ref-428">[428]</a> <a href="#ref-429">[429]</a>
+For the Brazil release, ServiceNow documents a minimum of 10,000 stored search event signals per profile for successful relevancy tuning. The threshold applies to signals, which are distinct from users and searches. Below that threshold the existing model remains in use. A new model must outperform it on historical data and in live A/B testing before AI Search adopts it. Check whether tuning succeeded and which model the profile uses. <a href="#ref-430">[430]</a>
+
+Review the search sources and result improvement rules for the profile in use. Where available, use *Search Preview* to examine the scores. ServiceNow Otto Genius Results can draw on the most relevant matches, and the answer in a conversation can differ from the results in the portal. Check which sources informed the answer. <a href="#ref-430">[430]</a> <a href="#ref-431">[431]</a>
+
+**Follow information through republication.** ServiceNow Otto can draft a knowledge article from a resolved or closed incident or customer service case. When generating an article from a case, the writer can select up to five additional relevant cases. <a href="#ref-428">[428]</a> <a href="#ref-429">[429]</a>
+
+Suppose a customer describes a one-off refund as company policy. If that statement survives review and the article is published, another agent may later cite the article in support of the same claim. Even if several cases contributed to the article, the statement about refund policy still comes from one customer. Repeating it provides no independent confirmation. <a href="#ref-427">[427]</a>
 
 Who checks statements of policy before publication? Can the reviewer trace them to the original decision? If the case is corrected, identify any articles and summaries that repeat the mistake and check who can read them.
 
@@ -1765,7 +1773,9 @@ These records can contain sensitive data. Check who can read each source, includ
 
 A warning alone does not stop a runaway trigger. ServiceNow lists `warn_only` as the default for `kill_switch.mode` in Brazil. Its Zurich documentation explains that `enforce` can deactivate a trigger after repeated breaches. Check the effective mode on your release. Review execution caps, rate limits and alerts for unusual volume to limit the cost of a loop, a flood or deliberate misuse. *Trust, but Verify* includes a detection helper that reports who runs agents and when. <a href="#ref-80">[80]</a> <a href="#ref-387">[387]</a>
 
-**How much work does one request generate?** The number of requests can stay level while the number of tool executions rises. Where available, use the *AI Agent Analytics* dashboard to compare assist consumption and average tool execution counts by workflow. Establish what is usual for each workflow, investigate changes and check whether the configured limits and alerts cover the extra work. <a href="#ref-426">[426]</a> <a href="#ref-433">[433]</a>
+**How much work does one request generate?** The number of requests can stay level while the number of tool executions rises. For one request, identify the relevant conversation messages and execution plans, then count the associated tool executions. A conversation can contain several requests. If you cannot tell which executions belong to the request under review, record that limitation. <a href="#ref-80">[80]</a>
+
+Where available, use the *AI Agent Analytics* dashboard to review assist consumption. Compare average tool execution counts by workflow and day. An average can reveal an unusual pattern, but it cannot tell you how many tool executions one request generated. Establish what is usual for each workflow, investigate changes and check whether the configured limits and alerts cover the extra work. <a href="#ref-426">[426]</a> <a href="#ref-433">[433]</a>
 
 ### Example: the visitor note that changed a pass record
 
@@ -1785,7 +1795,7 @@ Run these in a clone with test agents, test records and test accounts, as Chapte
 
 - **Invocation.** Who can start the agent directly or through a workflow? Which individual or fallback ACLs and assigned component ACLs apply? Which teams can discover it? Which other agents can it discover and invoke? Check automated triggers as well as conversations.
 - **Identity.** Whose permissions apply at run time? For a dynamic user, check the approved roles and any *Allow all roles* exception on both the agent and the workflow. For a dedicated AI user, check the assigned roles.
-- **Tools.** List the tools actually assigned to this agent, their permissions and any scripts they run. Which actions require approval? Check whether a workflow can override supervision, including the effective value of `sn_aia.enable_usecase_tool_execution_mode_override`.
+- **Tools.** List the tools assigned to the agent, their permissions and any scripts they run. Which execution modes does each tool support? What does it read or change, and which actions require confirmation or separate approval? Check the workflow override, including the effective value of `sn_aia.enable_usecase_tool_execution_mode_override`, and verify what happens when the workflow runs. <a href="#ref-80">[80]</a> <a href="#ref-435">[435]</a>
 - **Sources and memory.** Record the search profile, the sources that establish policy and any memory categories the agent can use. Who can change them? <a href="#ref-419">[419]</a> <a href="#ref-421">[421]</a>
 - **Ownership.** Who can change the agent, its tools or the workflow that calls it? Compare the names with the people authorised to make those changes. <a href="#ref-71">[71]</a> <a href="#ref-72">[72]</a> <a href="#ref-74">[74]</a> <a href="#ref-80">[80]</a>
 
@@ -2923,9 +2933,11 @@ Where possible, have the receiver record the identifier and carry out the operat
 
 **How Harborline checked the fix.** The team repeated the lost-reply exercise. The receiver's transaction history showed two attempts against the same identifier and just one badge issued. The team confirmed that the badge was active. When the team changed the building but kept the original identifier, the service stopped the request for review without issuing or changing a badge. A second, independently approved request for another visitor produced a separate badge. That last check mattered. A service that simply refused every subsequent request would have passed the first check.
 
-**Two requests or two attempts?** The lost reply led to a second attempt to issue the same badge. Now suppose the event organiser submits two different requests for visitor badges. If the venue limits the total number of badges for the event, both requests count towards that limit. Idempotency alone cannot enforce it. <a href="#ref-426">[426]</a>
+**Two requests or two attempts?** The lost reply led to a second attempt to issue the same badge. Now suppose the event organiser submits two separate requests, each for one visitor badge, and only one place remains. If the requests arrive together, could the service reserve the same place twice? <a href="#ref-426">[426]</a>
 
-Check how the service counts issued and reserved badges. If two requests arrive together, can both rely on the same remaining allocation? Agree with facilities when a cancellation releases a place. See Chapter 21 for a purchasing example.
+Idempotency prevents a retry from issuing a second badge for the same request. Concurrency control keeps two separate requests from claiming the same place. Check how the service counts issued and reserved badges against the venue's limit.
+
+Confirm that the service allocates at most one place, even if either request is retried. Cancel the successful reservation and check with facilities when the place becomes available again under the venue's policy. Chapter 21 gives a purchasing example.
 
 ### The other ways an automation starts
 
@@ -3160,6 +3172,8 @@ The team took a snapshot of the material terms at approval, made the approved ve
 Suppose Harborline requires senior management approval when spending on a project exceeds £10,000. The warehouse team requests £4,500 for laptops, £3,800 for network equipment and £3,200 for installation. Each request is accurate. The workflow checks each amount separately and sends none of the requests for senior approval. The project total is £11,500. <a href="#ref-426">[426]</a>
 
 The third request takes the project over the limit. Had the policy applied to each purchase separately, the same routing could have been correct. Establish which commitments count, over what period and at what point approval is required. The project identifier now matters as much as the amount. Who can change it, and does a reassignment cause the totals and approvals to be reconsidered?
+
+Check the boundary as well. Under Harborline's policy, project expenditure of £9,999.99 or exactly £10,000 does not require senior management approval on that ground alone. Expenditure of £10,000.01 does. Had the policy said "£10,000 or more", approval would be required at exactly £10,000.
 
 ### How to test it
 
@@ -3736,7 +3750,7 @@ The principles at a glance bring together the questions to ask during a review. 
 **Follow the copy.** When a case is restricted, what happens to the attachment, notification, search result and export? Each copy has its own audience and lifetime.  
 [Chapter 17](#chapter-17) · [Chapter 19](#chapter-19)
 
-**Follow information through republication.** A case and a knowledge article drafted from it can repeat the same mistake. Trace both to their source.  
+**Follow information through republication.** A case and a knowledge article drafted from it can repeat the same mistake. Trace the claim back to its original source.  
 [Chapter 12](#chapter-12)
 
 ### Whose authority does it use, and what does it trust?
@@ -3744,7 +3758,7 @@ The principles at a glance bring together the questions to ask during a review. 
 **Distinguish access from authority.** An old case may accurately describe an exception. Look to the current policy to decide whether it applies today. Remembering or summarising a claim adds no authority to it.  
 [Chapter 2](#chapter-2) · [Chapter 12](#chapter-12)
 
-**Relevance is not authority.** Search ranking does not determine which source governs the decision. Check the current policy.  
+**Relevance is not authority.** The first search result may be an obsolete guide. Check which source governs the decision and whether the documents that appear to confirm it draw on independent sources.  
 [Chapter 2](#chapter-2) · [Chapter 12](#chapter-12)
 
 **Follow the input to its final use.** A description stored today may become part of a page, a query or an outbound request next month. Validate it on receipt and handle it safely wherever it is used.  
@@ -6032,7 +6046,7 @@ If a concurrent edit was possible, repeat the check while changes are paused. Ch
 
 **Public page / public widget**: A UI Page with an active entry in `sys_public`, or a Service Portal page or widget marked *Public*. Check what is reachable anonymously and which data the server returns. <a href="#ref-380">[380]</a> <a href="#ref-123">[123]</a> <a href="#ref-122">[122]</a>
 
-**Query ACL**: An ACL with operation `query_match` (match operators, including equality, inequality and emptiness) or `query_range` (including range, pattern and sort operations) that controls query capabilities where enforced, used against inference.
+**Query ACL**: Where enforced, a query ACL controls which queries a user may run on a field. `query_match` covers operators such as equals, not equal to, membership and emptiness. `query_range` covers the other operators, including ordered comparisons and contains, and governs sorting. These controls help limit inference (Chapter 8).
 
 **Restricted Caller Access**: Resource-side cross-scope access controls, distinct from record ACLs.
 
@@ -7377,6 +7391,9 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 **<span id="ref-434">[434]</span>** ServiceNow Support, KB3234538: *REST API Access Policy not working as expected as per Authentication Profile* (public summary).  
 <https://support.servicenow.com/kb?id=kb_article_view&sysparm_article=KB3234538>
 
+**<span id="ref-435">[435]</span>** ServiceNow documentation: *Assess quality of a change request* (Brazil).  
+<https://www.servicenow.com/docs/r/it-service-management/now-assist-for-it-service-management-itsm/now-assist-itsm-aiagents-assess-quality-change-request-workflow.html>
+
 **Further reading by topic**
 
 - ServiceNow documentation and Support on Service Portal client APIs, historical client-side GlideRecord behaviour and ACL debugging. <a href="#ref-308">[308]</a> <a href="#ref-309">[309]</a> <a href="#ref-310">[310]</a>
@@ -7423,6 +7440,7 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 
 **AI agents and assistants**
 
+- ServiceNow documentation on supervision and the changes recorded by the change quality assessor in *Assess quality of a change request*. <a href="#ref-435">[435]</a>
 - ServiceNow documentation on AI agents and agentic workflows (invocation ACLs, dynamic users and AI users, role masking, supervised and autonomous tools, `sn_aia.enable_usecase_tool_execution_mode_override`, teams and discoverability), AI Guardian, Data Privacy for Now Assist, the MCP server and client, the AI Gateway, client identities and agent discovery. <a href="#ref-70">[70]</a> <a href="#ref-71">[71]</a> <a href="#ref-72">[72]</a> <a href="#ref-73">[73]</a> <a href="#ref-74">[74]</a> <a href="#ref-75">[75]</a> <a href="#ref-76">[76]</a> <a href="#ref-77">[77]</a> <a href="#ref-78">[78]</a> <a href="#ref-79">[79]</a> <a href="#ref-80">[80]</a> <a href="#ref-210">[210]</a> <a href="#ref-217">[217]</a> <a href="#ref-385">[385]</a> <a href="#ref-386">[386]</a> <a href="#ref-387">[387]</a> <a href="#ref-389">[389]</a> <a href="#ref-390">[390]</a> <a href="#ref-391">[391]</a>
 - OWASP guidance on agent security, persistent memory, retrieval poisoning, document processing and safe handling of generated responses. <a href="#ref-417">[417]</a> <a href="#ref-418">[418]</a>
 - ServiceNow documentation on long-term memory, AI Search, case and knowledge retrieval, and processing documents and images. <a href="#ref-419">[419]</a> <a href="#ref-420">[420]</a> <a href="#ref-421">[421]</a> <a href="#ref-422">[422]</a> <a href="#ref-423">[423]</a>
