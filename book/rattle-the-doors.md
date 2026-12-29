@@ -157,7 +157,7 @@ The same is true of every client-side protection:
 - A **mandatory** field enforced by a UI Policy stops a tidy user from submitting a blank form. It does not stop a crafted request that omits the field.
 - A **read-only** field enforced by a UI Policy or Client Script restricts editing on the form. It does not itself prevent a direct API update and may not prevent an inline list edit (Chapter 3). <a href="#ref-328">[328]</a>
 - A **Client Script** that validates input ("the amount must be positive") runs in the browser. The server never sees the check unless a server-side control repeats it.
-- A **UI Action** can run entirely in the browser. If it also calls the server, hiding the button leaves the server responsible for authorising the caller and the target. <a href="#ref-313">[313]</a> <a href="#ref-314">[314]</a>
+- A **UI Action** can run its client script entirely in the browser. Its *Condition* runs on the server. If the script calls a server-side operation, that operation must authorise the caller and the target independently of whether the button was displayed. <a href="#ref-313">[313]</a> <a href="#ref-314">[314]</a>
 
 ServiceNow's own documentation makes the ordering explicit: UI Policies apply after Client Scripts. Both generally operate in the browser on forms, although Client Scripts can also run on list edits (`onCellEdit()`), and there are separate list and content-management considerations. They are design tools. They were never access controls, and the platform does not treat them as such. <a href="#ref-134">[134]</a> <a href="#ref-135">[135]</a>
 
@@ -173,7 +173,7 @@ Later chapters examine these controls in more detail.
 | **Query Business Rules** | Filtering which rows a query returns | Coverage depends on how the query runs. Verify record and field authorisation separately. |
 | **Business Rules** | Server-side logic on query, insert, update, delete | Can enforce, if written to; but ACLs are the designed place |
 | **UI Policies** | Hiding, showing, locking fields in the browser | **No.** Browser only |
-| **Client Scripts** | Reacting to form events in the browser | **No.** Browser only |
+| **Client Scripts** | Responding to form events and, through `onCellEdit()`, inline list edits | **No.** Client-side behaviour |
 | **UI Actions (client side)** | Buttons and browser checks | **No**. Check any server operation separately, including applicable execution conditions. |
 
 Data policies differ from UI Policies. They enforce mandatory and read-only field states on the server and, by default, apply to GlideRecord operations, including those in the Table API and Scripted REST APIs. The *Apply to import sets* and *Apply to SOAP* settings govern the respective import-set and SOAP target-record paths; the SOAP setting does not control REST or Scripted SOAP web services. A data policy enforces *integrity*, not *authorisation*: use ACLs to decide who may access or modify a record or field. <a href="#ref-287">[287]</a> <a href="#ref-288">[288]</a>
@@ -184,14 +184,16 @@ Do not confuse a read-only form state with a dictionary-level read-only restrict
 
 Harborline's HR case form had a field, *HR-only notes*, hidden from non-HR users by a UI Policy. Everyone was satisfied: open the case as an ordinary user and the field is not there.
 
-A ten-minute test in a clone found three ways to read it anyway. In the list view, adding the column showed the value. The Table API returned it in the JSON for anyone who could read the case. And a GlideAjax call, used by an unrelated form, returned the whole case record including the note. The field was never protected; it was only hidden. The fix was a field-level read ACL restricted to the HR role, plus an applicable Deny-Unless ACL so that another Allow-If could not override that restriction. The GlideAjax implementation was also changed to use GlideRecordSecure, enforce the caller’s authority and return only the necessary fields. The UI Policy stayed, now purely for tidiness.
+A ten-minute test in a clone found four ways to read the note. The form response already contained it, even though the UI Policy hid it. Adding the field as a list column also revealed the note. The Table API returned it in the JSON for anyone who could read the case. A GlideAjax call used by an unrelated form returned the whole case, including the note.
+
+The fix was a field-level read ACL restricted to the HR role, plus an applicable Deny-Unless ACL so that another Allow-If could not override that restriction. The team also changed the GlideAjax method to use GlideRecordSecure, enforce the caller's authority and return only the necessary fields. The UI Policy stayed, now purely for tidiness.
 
 ### How to test it (the one-minute version)
 
-On any form where a field is hidden, read-only or mandatory because of a UI Policy or Client Script, ask three questions and test each:
+First establish who should be able to read or change the field, and through which interfaces. A field may be read-only on an employee's form but editable through an approved integration. Where a UI Policy or Client Script hides a field, makes it read-only or requires a value, ask three questions:
 
-1. **Can I read the value anyway?** Add the field as a list column; request the record through the Table API; call any GlideAjax method that returns the record. If the value appears, "hidden" was cosmetic.
-2. **Can I change a read-only field anyway?** Update it through the Table API or a REST call. If the change sticks, "read-only" was cosmetic.
+1. **Can I read the value anyway?** Add the field as a list column; request the record through the Table API; call any GlideAjax method that returns the record. If the user receives a value they should not be able to read, the confidentiality requirement has failed on that path.
+2. **Can I change a read-only field anyway?** Update it through the Table API or a REST call. If a change that should have been refused persists, the restriction has not been enforced on that path.
 3. **Can I skip a mandatory field anyway?** Omit it when creating a test record through the API. If the record saves, read the field back through an authorised route. If it is still empty where the requirement applies, the check failed. If the field contains a value, find out what supplied it and whether it meets the business requirement. <a href="#ref-237">[237]</a> <a href="#ref-287">[287]</a>
 
 Appendix B gives representative browser-console and API commands, with the safety rules. In every case, the fix is not a better Client Script; it is the appropriate server-side control, typically an ACL for authorisation and, for integrity, a data policy, dictionary read-only option or other server-side validation.
@@ -208,7 +210,7 @@ Appendix B gives representative browser-console and API commands, with the safet
 
 *"Why do you say the browser can't be trusted?"*
 
-"Because the page runs on the user's machine, everything it's sent can be read and everything it can do can be changed or replayed. UI Policies, Client Scripts, fields hidden or made read-only only in the browser, and client-side validation are user experience, not server-side security. The enforcement has to be server-side, and for who-can-do-what that means an ACL. My test is simple: for anything that's hidden, locked or validated in the form, I try to read or change it through the list, the Table API, a GlideAjax call or GraphQL. If I can, the protection was cosmetic, and the fix is server-side authorisation or validation, not a better Client Script."
+"Because the page runs on the user's machine, everything it's sent can be read and everything it can do can be changed or replayed. UI Policies, Client Scripts, fields hidden or made read-only only in the browser, and client-side validation are user experience, not server-side security. The enforcement has to be server-side, and for who-can-do-what that means an ACL. My test is simple: for anything that's hidden, locked or validated in the form, I try to read or change it through the list, the Table API, a GlideAjax call or GraphQL. If an operation that should have been refused succeeds, I establish which server-side authorisation or validation check was missing or ineffective."
 :::
 
 ::: {.security}
@@ -1133,7 +1135,9 @@ At Harborline, a record read ACL limited employees to their own rows on a user t
 
 "CVE-2025-3648, 'Count(er) Strike', was a data-inference issue Varonis reported in 2025: tables protected only by data or script conditions in their ACLs, with no role, could leak data through record counts. A user who couldn't open any record could filter one field at a time and read the match count, rebuilding hidden values from the numbers. 
 
-"ServiceNow's answer was to evaluate before counting: query ACLs, which control who can even issue match or range queries on a field; security data filters, which exclude restricted rows within the query where enforced; and Deny-Unless ACLs as an additional authorisation safeguard, not a counting filter. 
+"I first confirm that the applicable ServiceNow security update is in place. ServiceNow delivered an update in May 2025 to strengthen customers' ACL configurations. I still need to check the controls on our own tables. <a href="#ref-439">[439]</a>
+
+"Query ACLs govern who can issue match or range queries on a field. Where enforced, security data filters exclude restricted rows from the query before counting. Deny-Unless ACLs provide a separate authorisation check. They do not filter the count.
 
 "So where counts can reveal sensitive information, I start with a read ACL. I also add a query ACL and a security data filter, and I test by trying to infer a value from counts as a low-privilege user, including through the parent table and the relevant query interfaces."
 :::
@@ -2943,7 +2947,9 @@ Where possible, have the receiver record the identifier and carry out the operat
 
 Idempotency prevents a retry from issuing a second badge for the same request. Concurrency control keeps two separate requests from claiming the same place. Check how the service counts issued and reserved badges against the venue's limit.
 
-Assume both requests are valid and one place remains. Confirm that the service allocates no more than one place. If the venue's policy requires it to fill that place, check that exactly one request succeeds. Retrying either request must leave the total unchanged. Cancel the successful reservation and check with facilities when the place becomes available again under the venue's policy. Chapter 21 gives a purchasing example.
+Assume both requests are valid and one place remains. Confirm that the service allocates no more than one place. If the venue's policy requires it to fill that place, check that exactly one request succeeds. Retrying either request must leave the total unchanged.
+
+If a reservation succeeded, cancel it and check with facilities when the place becomes available again under the venue's policy. If neither request succeeded, use a separate successful reservation to check cancellation. Chapter 21 gives a purchasing example.
 
 ### The other ways an automation starts
 
@@ -3666,13 +3672,13 @@ Put the scan and permission-focused tests into the delivery pipeline as gates (s
 
 Twenty-four questions, with the points a strong answer covers.
 
-1. **Why isn't the browser a security boundary?** Page runs on the user's machine; UI Policies, Client Scripts, hidden/read-only/mandatory are cosmetic; enforcement is server-side, ACLs for who-can (Chapter 1).
-2. **How do you prove a UI Policy protects nothing?** Read a hidden field and save a change to a read-only one from the console; then read it from the Table API; fix with a field ACL (Chapter 3).
+1. **Why should you avoid relying on the browser to enforce a user's permissions?** The user controls the client. UI Policies and Client Scripts guide data entry and change how a form behaves. The server must decide which records and fields the user may read or change and which operations are permitted (Chapter 1).
+2. **How would you establish whether the server enforces a form restriction?** Identify the requirement. Compare what the server returned or saved for an authorised account and a restricted one. Check ACLs for permissions and the applicable data policy, dictionary setting or server-side validation for data integrity (Chapter 3).
 3. **What's exposed to unauthenticated users?** Public pages/widgets, legacy permissive or public ACLs, guest tables, public APIs, GraphQL, guest knowledge; the 2023 widget exposure (Chapter 4).
 4. **What do you look for in a Jelly UI Page?** Escaping on (`glide.ui.escape_text`, `glide.ui.escape_all_script`) and not switched off (`no_escape`, `NOESC`); context-correct escaping; URL parameters as input (reflected XSS, IDOR, `addEncodedQuery()`); `GlideRecordSecure` in `g:evaluate` and processing scripts; a `ui_page` ACL, because a UI Action's condition protects the button, not the page (Chapter 5).
 5. **How does an ACL decide?** Table permission then field permission for access to a field; most specific eligible rules first. A successful Allow-If can stop searching within its level, not bypass the field level; applicable Deny-Unless restrictions take priority. Distinguish no matching Allow-If from failure, and check effective permissions and masking. Default mode governs wildcard-only table CRUD fallback (Chapter 6). <a href="#ref-14">[14]</a> <a href="#ref-23">[23]</a> <a href="#ref-24">[24]</a> <a href="#ref-30">[30]</a> <a href="#ref-238">[238]</a>
 6. **Where do custom tables and fields go wrong?** Permissive effective inherited or wildcard table and field ACLs, sensitive fields with no deliberate protection; test via list/export/API and review the parent hierarchy (Chapter 7).
-7. **What was Count(er) Strike, and the fix?** CVE-2025-3648 inference via counts on condition/script-only ACLs; query ACLs, security data filters where enforced (including parent and child tables), Deny-Unless as a separate authorisation safeguard (Chapter 8).
+7. **What was Count(er) Strike, and how do you defend against inference?** CVE-2025-3648 allowed information to be inferred from record counts under certain ACL configurations. Confirm that the applicable ServiceNow security update is in place. Review query ACLs and security data filters on the relevant parent and child tables. Verify that counts do not reveal restricted information. Deny-Unless ACLs provide a separate authorisation safeguard (Chapter 8). <a href="#ref-439">[439]</a>
 8. **Why should you treat a client-callable Script Include as an API in its own right?** Any caller permitted by privacy and invocation ACL controls can call it independently of the form; GlideRecord vs GlideRecordSecure; validate input parameters; Script Include ACL (Chapter 9). <a href="#ref-212">[212]</a>
 9. **How do you test the REST surface?** Table API sweep as a low-privilege user; resources tested without credentials and as an authenticated user who is not authorised; intended public access; effective API and resource security settings; GlideRecordSecure; narrow integration identities (Chapter 10).
 10. **How does ServiceNow GraphQL security work?** Check endpoint authentication, namespaces and GraphQL ACLs. Trace each field through its resolver or parent data source and test record and field permissions. Check guest access, mutation effects, argument handling and query cost. Keep introspection off in production (Chapter 11).
@@ -3700,9 +3706,11 @@ This is an illustrative answer based on Harborline's fictional case; adapt the s
 
 "**Situation:** a hidden field on our HR case form, *HR-only notes*, was meant to be visible only to HR. **Task:** confirm whether it was actually protected before an audit. 
 
-"**Action:** in a clone, I read the field's value from the browser console, which proved the server had sent it anyway; then I read the same field from the Table API as a basic user and it came back; and a GlideAjax method returned the whole case including the note. So the field was hidden, not protected. I added a field-level read ACL restricted to the HR role and an applicable Deny-Unless ACL so another Allow-If could not override that restriction, reworked GlideAjax to enforce the caller’s authority and return only necessary fields, kept the UI Policy for tidiness, and added an Instance Scan check for sensitive fields with no field ACL. 
+"**Action:** In a clone, I found the confidential note in the browser console while using a basic account. I checked the form response and confirmed that the server had sent it. The same account could also read the note through the list and the Table API. A GlideAjax method returned the whole case, including the note.
 
-"**Result:** the field was genuinely restricted, verified by retesting as a basic user through the list, the Table API and the GlideAjax call, and the auditor accepted the retest as evidence rather than a screenshot."
+"I added a field-level read ACL restricted to the HR role and an applicable Deny-Unless ACL so another Allow-If could not override that restriction. I changed the GlideAjax method to check the caller's authority and return only the necessary fields. I kept the UI Policy for tidiness and added an Instance Scan check for sensitive fields with no field ACL.
+
+"**Result:** I repeated the checks. The basic user no longer received the note in the form response, list, Table API result or GlideAjax reply. An authorised HR user could still read it on the case form. I also confirmed that the GlideAjax method still returned the information its callers needed. The auditor accepted the retest results as evidence."
 
 ### Common mistakes
 
@@ -4008,9 +4016,9 @@ Follow the rules of engagement in Chapter 2. Use a prepared clone with synthetic
 
 :::
 
-### 1. Proving client-side controls are cosmetic (classic UI form)
+### 1. Checking which form restrictions the server enforces (classic UI form)
 
-Open a test record and the browser console as in Chapter 3. The examples assume *top* with a classic form in `gsft_main`. In the form's own context, omit `gsft_main.`. Substitute real test field names. Choose fields controlled by a UI Policy or Client Script and check the dictionary's *Read only option* and server controls without weakening them (Chapters 1 and 14). Run the read expressions individually so you can see each result. If you paste several together, the console may show only the last result. Stop there for a read-only check. The remaining commands change form states, set a value and request a save. Changing a value can trigger an `onChange()` Client Script before you save. <a href="#ref-289">[289]</a> <a href="#ref-290">[290]</a>
+Open a test record and the browser console as in Chapter 3. The examples assume *top* with a classic form in `gsft_main`. In the form's own context, omit the `gsft_main.` prefix. Substitute real test field names. Choose fields controlled by a UI Policy or Client Script and check the dictionary's *Read only option* and server controls without weakening them (Chapters 1 and 14). Run the read expressions individually so you can see each result. If you paste several together, the console may show only the last result. Stop there for a read-only check. The remaining commands change form states, set a value and request a save. Changing a value can trigger an `onChange()` Client Script before you save. <a href="#ref-289">[289]</a> <a href="#ref-290">[290]</a>
 
 ```javascript
 // Read a field hidden by a UI Policy if the browser received it.
@@ -7233,7 +7241,7 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 **<span id="ref-377">[377]</span>** ServiceNow documentation: *Incident templates and record producers*.  
 <https://www.servicenow.com/docs/r/it-service-management/incident-management/incident-templates-record-producers.html>
 
-**<span id="ref-378">[378]</span>** ServiceNow documentation: *MID Server IPKI reference*.  
+**<span id="ref-378">[378]</span>** ServiceNow documentation: *MID Server IPKI reference*, section *JWT claims*, entry `sub` (Brazil).  
 <https://www.servicenow.com/docs/r/servicenow-platform/mid-server/mid-server-ipki-reference.html>
 
 **<span id="ref-379">[379]</span>** ServiceNow documentation: *Configure service portal widgets table allow list*.  
@@ -7416,6 +7424,9 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 **<span id="ref-438">[438]</span>** W3C: *SOAP Version 1.2 Part 1: Messaging Framework* (Second Edition).  
 <https://www.w3.org/TR/soap12-part1/>
 
+**<span id="ref-439">[439]</span>** CVE Program: *CVE-2025-3648: Data Inference in Now Platform via Conditional ACLs*. Assigning authority: ServiceNow.  
+<https://github.com/CVEProject/cvelistV5/blob/main/cves/2025/3xxx/CVE-2025-3648.json>
+
 **Further reading by topic**
 
 - ServiceNow documentation and Support on Service Portal client APIs, historical client-side GlideRecord behaviour and ACL debugging. <a href="#ref-308">[308]</a> <a href="#ref-309">[309]</a> <a href="#ref-310">[310]</a>
@@ -7492,7 +7503,7 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 
 **Count(er) Strike (inference)**
 
-- NVD entry and change record for CVE-2025-3648, and ServiceNow TrustShare notification. <a href="#ref-114">[114]</a> <a href="#ref-230">[230]</a> <a href="#ref-231">[231]</a>
+- CVE record, NVD entry and change record for CVE-2025-3648, and ServiceNow TrustShare notification. <a href="#ref-114">[114]</a> <a href="#ref-230">[230]</a> <a href="#ref-231">[231]</a> <a href="#ref-439">[439]</a>
 - Varonis, "Count(er) Strike: Data Inference Vulnerability in ServiceNow." <a href="#ref-115">[115]</a>
 
 **Public pages and widgets**
