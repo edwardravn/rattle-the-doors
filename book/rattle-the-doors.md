@@ -297,7 +297,7 @@ Where an example is presented as a named function, define it and call it explici
 
 ### Follow the input to its final use
 
-A surname such as O'Brien belongs in a name field, apostrophe and all. If I look up that name with `addQuery('last_name', lastName)`, I supply the comparison value separately. In ordinary GlideRecord code I have no reason to SQL-escape the name before storing it. Doing so can spoil the data for everyone who uses it afterwards. <a href="#ref-220">[220]</a> <a href="#ref-412">[412]</a>
+A surname such as O'Brien belongs in a name field, apostrophe and all. If I look up that name with `addQuery('last_name', lastName)`, I supply the comparison value separately. In ordinary GlideRecord code I have no reason to escape the name for Structured Query Language (SQL) before storing it. Doing so can spoil the data for everyone who uses it afterwards. <a href="#ref-220">[220]</a> <a href="#ref-412">[412]</a>
 
 At entry, check what the value means. Is the quantity within the permitted range? Is the building eligible for this service? Does the description fit the field? Later, ask what will interpret the value. A page displaying the description as HTML text must escape it for that context. An integration sending it as JSON should use a serialiser. A separate application querying an external SQL database should use a parameterised query. <a href="#ref-133">[133]</a> <a href="#ref-414">[414]</a>
 
@@ -311,6 +311,8 @@ Chapters 5, 11, 18 and 22 follow that distinction through queries, automation an
 
 A record may be readable, accurate and relevant without being an authoritative source for the decision you are making. A previous exception does not establish a policy. A remembered preference does not establish an entitlement. An AI-generated summary does not establish an approval. Identify which source is authorised to establish each fact on which a sensitive operation depends.
 
+**Check what produced the outcome.** A workflow may have approved a request because a deadline expired. A completed workflow may have skipped an optional step. A knowledge article may repeat an unverified claim from a customer. Before relying on an outcome, establish how it came about and whether that process meets the requirement. <a href="#ref-425">[425]</a>
+
 **Consider the cumulative effect.** Several individually authorised operations can together exceed someone's authority. When a policy sets a limit, ask what it applies to. Is it each request, the total refunded on one order or all the expenditure on a project over a given period? Chapters 18 and 21 show why the distinction matters. <a href="#ref-426">[426]</a>
 
 ### Make sure blue sees red
@@ -321,7 +323,7 @@ A test that no one detects is only half a test. For each door, note whether the 
 
 **State what the evidence establishes.** A configuration record tells you how something is configured. An observed result tells you what happened under the conditions tested. Where the conclusion depends on identity, execution context, timing or policy, establish those facts before recording a finding.
 
-**Distinguish configuration, enforcement and evidence.** A setting may be enabled while exceptions remain in effect. A control may issue a warning without preventing an operation. A log may show that an operation took place without recording everything it involved. Record what the control actually did and what the evidence leaves uncertain.
+**Distinguish policy, configuration, enforcement and evidence.** Policy describes what should happen. Configuration shows what is set. A test shows what happened under the conditions tested. A setting may be enabled while exceptions remain in effect. A control may issue a warning without preventing an operation. A log may show that an operation took place without recording everything it involved. Record what the control actually did and what the evidence leaves uncertain.
 
 **Establish the prerequisites.** Before interpreting a result, confirm that the account held the permissions needed for the test, that the relevant feature was available and enabled, and that the operation reached the control you intended to assess. If a missing prerequisite stopped the operation, the result tells you little about that control.
 
@@ -1361,6 +1363,8 @@ Review the identity and permissions of each API caller. Common findings:
 - **Over-broad REST roles.** A user with a blanket REST-API role can reach everything that role allows. Scope integration users to narrow custom roles.
 - **Basic auth with static passwords.** Prefer OAuth or mTLS and rotate secrets. Where appropriate, use a REST API access policy to restrict the source IP addresses permitted to access the API. <a href="#ref-176">[176]</a> <a href="#ref-177">[177]</a> Consider the impact on other callers before applying an instance-wide IP restriction. <a href="#ref-406">[406]</a>
 
+**Which source address did the instance see?** Confirm which authentication profile applied and which source IP address the receiving instance saw. Check each intended integration route, including calls between instances where relevant. <a href="#ref-176">[176]</a> <a href="#ref-177">[177]</a> ServiceNow Support describes a case in which a call from one ServiceNow instance to another returned *HTTP 200 OK* even though the source address fell outside the custom IP filter. That observation applies to the reported configuration. <a href="#ref-434">[434]</a>
+
 ### Machine identities: more than a role
 
 From Zurich, Machine Identity Access Controls (MIAC) provide resource-level restrictions for integration identities flagged *Web service access only*. Define which REST or SOAP APIs and tables a designated identity can access, including the intended child tables. An active, applicable control limits the selected identity to the allowed resources even when its roles would otherwise permit others. Do not assume an identity is restricted by MIAC merely because it is a web-service-only user. Inventory unassigned users and inactive or excessively broad policies. <a href="#ref-172">[172]</a> <a href="#ref-173">[173]</a>
@@ -1450,7 +1454,7 @@ These settings alone cannot tell you whether a caller can use the resource. Revi
 ## 11. GraphQL
 
 ::: {.terms}
-**Acronyms in this chapter.** **GraphQL:** a query language for APIs (see Appendix A). **SDL:** Schema Definition Language, the text that defines a GraphQL schema. **ACL:** access control list. **API:** application programming interface. **REST:** representational state transfer. **UI:** user interface. **URL:** uniform resource locator. **HTTP:** Hypertext Transfer Protocol. **SSRF:** server-side request forgery. **SSH:** Secure Shell. **MID:** Management, Instrumentation and Discovery.
+**Acronyms in this chapter.** **GraphQL:** a query language for APIs (see Appendix A). **SDL:** Schema Definition Language, the text that defines a GraphQL schema. **ACL:** access control list. **API:** application programming interface. **REST:** representational state transfer. **UI:** user interface. **URL:** uniform resource locator. **HTTP:** Hypertext Transfer Protocol. **SDK:** software development kit. **SSRF:** server-side request forgery. **SSH:** Secure Shell. **MID:** Management, Instrumentation and Discovery.
 :::
 
 ::: {.question}
@@ -1727,9 +1731,11 @@ Who checks statements of policy before publication? Can the reviewer trace them 
 
 In Brazil, look under *AI Agent Studio > Settings > Long-term memory*. ServiceNow documents separate settings for retaining user information, using it in conversations and learning from past executions. Review the memory categories, whether a model can identify them and which agents each category is mapped to. <a href="#ref-419">[419]</a>
 
-ServiceNow groups the user information settings under *User facts and preferences*. An employee is usually the best source for their own seating preference. If the same employee says, "My manager approved this purchase", the agent may remember exactly what was said. That establishes what the employee told the agent. Did the manager approve the purchase? Check the approval record for that purchase. <a href="#ref-419">[419]</a>
+ServiceNow groups the user information settings under *User facts and preferences*. An employee is usually the best source for their own seating preference. If the same employee says, "My manager approved this purchase", the agent may remember exactly what was said. That establishes what the employee told the agent. Did the manager approve the purchase? Check who acted on the request and which terms they approved. <a href="#ref-419">[419]</a>
 
 For example, ServiceNow's *Approval assistance* AI agent can retrieve the current details of an approval record. In *Workflow Studio*, the *Ask for Approval* action reports the outcome of the approval request. Check which record or outcome the tool relies on before it acts. A previous execution may have succeeded even if an approval check was missing. Success alone does not establish that the operation was authorised. <a href="#ref-424">[424]</a> <a href="#ref-425">[425]</a>
+
+Return to the £600 refund. Suppose the policy requires a manager to approve it personally. In a simulation, let the deadline pass without a response. The *Ask for Approval* action can be configured to return *Approved* in those circumstances. The payment service should still withhold the refund. Repeat the simulation with an eligible manager's approval of the same amount and recipient on the same terms. The refund may now proceed if the remaining checks pass (Chapter 21). <a href="#ref-425">[425]</a>
 
 Check whose information an agent can recall across conversations. Is it confined to the right user, customer and, where applicable, domain? Find out who can correct or remove an inaccurate, sensitive or obsolete memory. If the employee changes roles or the exemption expires, what happens on the next request? The agent may remember a preference. The tool must establish the user's current authority independently each time it acts. <a href="#ref-417">[417]</a>
 
@@ -3135,7 +3141,9 @@ The team created a test service, a test recovery plan and two test coordinators 
 
 ### Approvals are permission-bearing records
 
-An approval record, commonly stored in `sysapproval_approver`, documents a decision attributed to an approver. Not every application uses this table. The question is whether the attributed approver was entitled to approve that exact object, operation, target and version at the relevant time. Check who can create approval records, alter approvers and states, cancel or replace decisions, and act through the UI, email or integration paths. Do not accept a state of *Approved* on its own as proof of a trustworthy decision.
+An approval record, commonly stored in `sysapproval_approver`, can represent a request awaiting a decision or record its outcome. Not every application uses this table. Where policy requires personal approval, establish who acted, when and on which version of the request. Was that person entitled to approve that particular object, operation and target at the time? Check who can create approval records, alter approvers and states, cancel or replace decisions, and act through the UI, email or integration paths.
+
+An *Approved* outcome alone does not establish that anyone personally approved the request. In *Workflow Studio*, the *Ask for Approval* action can automatically approve, reject or cancel a request if nobody has made a decision by the configured deadline. Chapter 12 illustrates the distinction with a £600 refund. <a href="#ref-425">[425]</a>
 
 Also establish how many times the approved operation may take effect. Chapter 18 shows how a single valid approval can otherwise result in duplicate fulfilment.
 
@@ -3158,7 +3166,7 @@ The third request takes the project over the limit. Had the policy applied to ea
 1. **Inventory security-bearing data.** Read ACL conditions and scripts, user criteria, flow decisions, approval routing and custom authorisation services. List the fields and relationships they rely on, including remote sources.
 2. **Review the writers.** For each dependency, identify write ACLs, table and field permissions, import maps, catalog and workflow writes, identity synchronisation, and delegated administration. A reference qualifier or read-only client field does not establish integrity.
 3. **Use matched test identities.** Give two users identical roles and different legitimate ownership or reporting relationships to synthetic objects. Confirm authorised access and denial. Test whether proposed unauthorised changes to the dependency are refused through approved UI, API and automation paths in the clone. Verify resulting state and access; never change a real ownership or identity relationship to prove a finding.
-4. **Test the approval lifecycle.** Check original and delegated approvals, material changes after approval, revoked and expired delegations, rejection, cancellation and self-approval according to policy. Use simulated fulfilment and check that it performs no unapproved operation.
+4. **Test the approval lifecycle.** Check original and delegated approvals, material changes after approval, revoked and expired delegations, rejection, cancellation and self-approval according to policy. Include a request that reaches its deadline without a response. Use simulated fulfilment and check that it performs no unapproved operation.
 5. **Make the invisible grant visible.** Audit authoritative relationship changes and approval decisions; record previous and new values, actor and business justification where appropriate. Correlate them with access changes and reconcile periodically against the authoritative source, including abandoned approvals and expired delegations.
 
 ### Common mistakes
@@ -3312,7 +3320,12 @@ Data access
   Privileged internal operations using plain GlideRecord need documented, narrow
   business authorisation, server-derived targets and values, and negative tests.
 - Never accept table names, field names or encoded queries from the client.
-- Never pass user input to addEncodedQuery(); use addQuery() with validated values.
+- Never pass untrusted input directly to addEncodedQuery().
+- Choose permitted fields and operators on the server. Supply validated
+  comparison values separately.
+- Where the caller's query permissions must apply, use methods that
+  enforce them, such as addUserQuery().
+- Enforce record and field access separately.
 - Never use setWorkflow(false) or the system's rights to get around ACLs or
   business rules. Do not introduce workflow suppression without explicit approval,
   a narrowly justified operation and tests for skipped validation, auditing and
@@ -3338,6 +3351,8 @@ Delivery
   security considerations. List anything you could not verify.
 - Write ATF tests that include negative cases run as a low-privilege test user.
 ```
+
+To preserve the structure of the query, choose the field and operator on the server and supply the comparison value separately. Whether the caller may filter on that field is a separate question. Even with `GlideRecordSecure`, query ACL enforcement requires explicit opt-in (Chapters 5 and 8). <a href="#ref-21">[21]</a> <a href="#ref-203">[203]</a> <a href="#ref-220">[220]</a> <a href="#ref-301">[301]</a>
 
 Treat this file as code. Researchers at Pillar Security showed in 2025 that a rules file can carry instructions a human reviewer cannot see, hidden with invisible Unicode characters, which steer the assistant into writing backdoors. Keep the file in source control, review every change to it, reject files copied from untrusted sources, and scan it for hidden characters.
 
@@ -3373,6 +3388,9 @@ Check it against the attached house rules and these questions:
 1. Which code can a user reach (client-callable, widget server script, REST, GraphQL,
    AI agent tool, UI page)? Does each read data with GlideRecordSecure or check access?
 2. Which inputs come from users or the URL? Trace each one to where it is used.
+   Does the server choose the fields and operators and validate the values?
+   Where the caller's query permissions apply, what enforces them?
+   Are record and field permissions checked separately?
 3. Does any new table or field lack ACLs? Is any control only in the browser?
 4. Are there secrets, setWorkflow(false), NOESC/no_escape, innerHTML, or
    addEncodedQuery() with input? For setWorkflow(), trace the actual argument,
@@ -3721,7 +3739,7 @@ The principles at a glance bring together the questions to ask during a review. 
 **Follow information through republication.** A case and a knowledge article drafted from it can repeat the same mistake. Trace both to their source.  
 [Chapter 12](#chapter-12)
 
-### Whose authority does it use?
+### Whose authority does it use, and what does it trust?
 
 **Distinguish access from authority.** An old case may accurately describe an exception. Look to the current policy to decide whether it applies today. Remembering or summarising a claim adds no authority to it.  
 [Chapter 2](#chapter-2) · [Chapter 12](#chapter-12)
@@ -3753,21 +3771,21 @@ The principles at a glance bring together the questions to ask during a review. 
 **Outbound network authority is a privilege.** Establish who can choose the destination, credentials and MID Server. A request made on someone's behalf may reach a system that person cannot reach directly.  
 [Chapter 16](#chapter-16) · [Chapter 22](#chapter-22)
 
-**Follow the action into the building.** If a record controls a badge, ask facilities which doors the badge will open and when a revoked permission will stop working.  
-[Chapter 16](#chapter-16) · [Chapter 24](#chapter-24)
+**Follow the action beyond ServiceNow.** A permission change may affect a badge, an external account or another connected system. Ask facilities which doors the badge opens. Check where each change takes effect and how long revocation takes.  
+[Chapter 16](#chapter-16) · [Chapter 22](#chapter-22) · [Chapter 24](#chapter-24)
 
 ### What does the evidence show?
 
 **Agree the limits before you start.** Name the records, accounts and actions in scope. A clone may still contain live credentials or contact a production service. Confirm its isolation before relying on it.  
 [Chapter 2](#chapter-2)
 
-**Start with the tools you already have.** Check what ServiceNow has examined and what a filtered list can tell you. Use a script when a specific question remains, such as how two sets of records relate.  
+**Start with the tools you already have.** A clean scan tells you only that the checks performed found no issues within their coverage. Establish what was excluded. Try a filtered list before writing a script to answer any remaining question.  
 [Chapter 2](#chapter-2) · [Chapter 24](#chapter-24)
 
-**Make sure the test can fail.** If a missing role prevents the account from reaching the control under review, a refusal tells you little about that control. Include a case that should succeed.  
-[Chapter 2](#chapter-2)
+**Make sure the test can fail.** A missing role can mask the result. Confirm that the authorised case passes. Add a known fault to a copy of the sample and check that the intended assertion fails. Restore the sample and confirm it passes.  
+[Chapter 2](#chapter-2) · [Chapter 24](#chapter-24)
 
-**Distinguish configuration, enforcement and evidence.** A setting records the intended behaviour. Establish whether it applied to this operation and what evidence another reviewer could use to confirm the result.  
+**Distinguish policy, configuration, enforcement and evidence.** Policy describes what should happen. Configuration shows what is set. A test shows what happened under the conditions tested. Retain enough evidence for another reviewer to confirm the result.  
 [Chapter 2](#chapter-2) · [Chapter 14](#chapter-14)
 
 **Verify the outcome independently.** A success message can appear even when a change did not persist. Read the record again or confirm the result with the receiving system.  
@@ -3782,19 +3800,19 @@ The principles at a glance bring together the questions to ask during a review. 
 **Check what depends on a setting before changing it.** Identify the code, integrations and users affected. In a lower environment, confirm that the intended restriction works and that legitimate work can continue.  
 [Chapter 14](#chapter-14)
 
-**Review generated code like any other change.** Have a second person check the assumptions behind the code and its tests. Include a known fault to confirm that the review process can catch it.  
+**Review generated code and its tests independently.** A coding assistant may repeat the same mistaken assumption in both. Have a second person check the requirements independently and confirm that the tests detect a known violation.  
 [Chapter 23](#chapter-23)
 
 **Report what you demonstrated.** Record the identity, the route, the expected result and what actually happened. Separate observations from inferences and say what remains unverified.  
 [Chapter 2](#chapter-2) · [Chapter 24](#chapter-24)
 
-**Make the fix last.** Assign an owner, repeat the original check after the change and keep a regression test. Where practical, automate it to catch a recurrence in a later release.  
+**Turn findings into regression tests.** Assign an owner and repeat the check after the fix. Keep the test and automate it where practical. A deployment, upgrade or configuration change can reintroduce the weakness.  
 [Chapter 24](#chapter-24)
 
 ## Appendix A: How GraphQL queries work
 
 ::: {.terms}
-**Acronyms in this appendix.** **GraphQL:** a query language for APIs. **SDL:** Schema Definition Language. **REST:** representational state transfer. **JSON:** JavaScript Object Notation. **API:** application programming interface. **ACL:** access control list, ServiceNow's record- and field-level permission rules.
+**Acronyms in this appendix.** **GraphQL:** a query language for APIs. **SDL:** Schema Definition Language. **REST:** representational state transfer. **JSON:** JavaScript Object Notation. **HTTP:** Hypertext Transfer Protocol. **API:** application programming interface. **ACL:** access control list, ServiceNow's record- and field-level permission rules.
 :::
 
 This appendix explains GraphQL the query language, independently of ServiceNow, then maps it back to the ServiceNow framework in Chapter 11. You do not need it to follow that chapter, but it makes the security points obvious: once you see how a query is shaped, you see how it can reach too far or cost too much.
@@ -3803,11 +3821,11 @@ This appendix explains GraphQL the query language, independently of ServiceNow, 
 
 REST commonly uses multiple endpoints, for example /users/42 and /users/42/orders. Some APIs also support field selection or related records; others return a fixed response, requiring extra requests or over-fetching.
 
-GraphQL commonly uses one endpoint. The client sends a **query** describing the fields it wants, and the data portion of the response follows the selection set, subject to errors and nullability. ServiceNow uses /api/now/graphql for its framework (Chapter 11). <a href="#ref-318">[318]</a>
+GraphQL commonly uses one endpoint. The client sends a **query** describing the fields it wants, and the data portion of the response follows the selection set, subject to errors and nullability. <a href="#ref-318">[318]</a> ServiceNow uses `/api/now/graphql` for its framework (Chapter 11). <a href="#ref-416">[416]</a>
 
 ### Queries, fields and selection sets
 
-A query is a tree of **fields**. A field can be a scalar (a string, a number) or an object with its own fields, in a **selection set** written in braces. For example, against an imagined schema:
+A query is a tree of **fields**. The fields requested at each level form a **selection set**, written in braces. In this example, `number` is a scalar field and `caller` returns an object with its own fields. The schema is imaginary. <a href="#ref-318">[318]</a>
 
 ```graphql
 query {
@@ -3897,7 +3915,7 @@ query {
 }
 ```
 
-Fragments are a convenience, and, like aliases, a way to make queries large; some platforms limit them for that reason.
+Here we request the caller's details for two different incidents, under the response names `a` and `b`. For the same object, GraphQL collects compatible selections with the same response name together. Repeating a fragment there does not by itself cause the field to be resolved twice. The work depends on the distinct selections, the number of objects returned and what each resolver does. <a href="#ref-318">[318]</a>
 
 ### Mutations
 
@@ -3942,9 +3960,9 @@ Introspection helps development tools provide autocomplete and schema browsing. 
 Pulling the threads together, the query language itself explains Chapter 11's concerns:
 
 - **Arguments and nesting** let a caller try to reach related and other-user data, so the resolver must enforce access rather than trust the query.
-- **Aliases, fragments and deep nesting** let one small request do a lot of work, which is the denial-of-service risk when the work is unbounded. *Path ACL depth* governs access checks in ServiceNow. It does not impose a work limit.
+- **Aliases, extensive selections, large result sets and deep nesting** can increase the work a single request requires. Unbounded work creates a denial-of-service risk. *Path ACL depth* governs access checks in ServiceNow. It does not impose a work limit.
 - **Introspection** can reveal the exposed schema in detail where permitted. The example asks only for type names. Seeing a type name tells you nothing about permission to read its records. <a href="#ref-141">[141]</a> <a href="#ref-318">[318]</a>
-- **Mutations** are writes, governed like any write.
+- **Treat mutations as writes.** Apply the same authorisation and validation requirements as you would to other operations that change data or initiate actions.
 
 A GraphQL schema is a contract that says "here is everything you may ask for". In ServiceNow, the enforcement of *who* may ask for *which records* lives in GraphQL ACLs and in the authorisation checks on each data source (normally `GlideRecordSecure` or explicit permission checks), not in the schema's shape. Appendix B shows how to post a query to `/api/now/graphql` by hand to test exactly that.
 
@@ -7356,6 +7374,9 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 **<span id="ref-433">[433]</span>** ServiceNow documentation: *AI Agent Analytics dashboard*.  
 <https://www.servicenow.com/docs/r/intelligent-experiences/ai-agent-dashboard.html>
 
+**<span id="ref-434">[434]</span>** ServiceNow Support, KB3234538: *REST API Access Policy not working as expected as per Authentication Profile* (public summary).  
+<https://support.servicenow.com/kb?id=kb_article_view&sysparm_article=KB3234538>
+
 **Further reading by topic**
 
 - ServiceNow documentation and Support on Service Portal client APIs, historical client-side GlideRecord behaviour and ACL debugging. <a href="#ref-308">[308]</a> <a href="#ref-309">[309]</a> <a href="#ref-310">[310]</a>
@@ -7491,6 +7512,7 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 - ServiceNow documentation: [Application access settings](https://www.servicenow.com/docs/r/application-development/c_ApplicationAccessSettings.html), [Table design and runtime settings](https://www.servicenow.com/docs/r/application-development/r_TableApplicationAccessFields.html) and [Define cross-scope access to an application resource](https://www.servicenow.com/docs/r/application-development/set-RCA-level.html). <a href="#ref-182">[182]</a> <a href="#ref-183">[183]</a> <a href="#ref-184">[184]</a>
 - ServiceNow documentation: [Attachment system properties](https://www.servicenow.com/docs/r/platform-administration/t_DisablingTheDragAndDropFeature.html), [Restrict uploaded MIME types](https://www.servicenow.com/docs/r/platform-security/instance-security-hardening-settings/sc-upload-mime-type-restriction.html), [Strict filename validation](https://www.servicenow.com/docs/r/platform-security/instance-security-hardening-settings/sc-validate-mime-type-for-multi-extension-filenames-polyglot-files-and-null-byte-injection.html), [Configuring Antivirus Scanning](https://www.servicenow.com/docs/r/platform-security/configure-antivirus-protection.html) and [Reviewing quarantined files](https://www.servicenow.com/docs/r/platform-security/resolve-infected-file.html). <a href="#ref-185">[185]</a> <a href="#ref-186">[186]</a> <a href="#ref-187">[187]</a> <a href="#ref-188">[188]</a> Indexed strict filename-validation documentation corroborates the setting; verify its availability in the applicable release. <a href="#ref-225">[225]</a> <a href="#ref-233">[233]</a>
 - ServiceNow documentation: [Preserving data from target instances during clones](https://www.servicenow.com/docs/r/platform-administration/data-preservation.html), [Clone Configurations tab](https://www.servicenow.com/docs/r/platform-administration/clone-configurations-tab.html), [Enable automatic user creation](https://www.servicenow.com/docs/r/platform-administration/t_EnablingAutomaticUserCreation.html) and [Viewing Sys Audit and Audit Relationship Change tables](https://www.servicenow.com/docs/r/platform-security/c_UnderstandingTheSysAuditTable.html). <a href="#ref-189">[189]</a> <a href="#ref-190">[190]</a> <a href="#ref-191">[191]</a> <a href="#ref-192">[192]</a>
+- ServiceNow Support on a custom IP filter for REST calls between two instances. <a href="#ref-434">[434]</a>
 - ServiceNow documentation on inbound web service authentication, session management, [SAML user provisioning](https://www.servicenow.com/docs/r/platform-security/authentication/c_SAMLUserProvisioning.html), [Administer SAML user provisioning](https://www.servicenow.com/docs/r/platform-security/authentication/t_AdministerSAMLUserProvisioning.html), [Preview a remote update set](https://www.servicenow.com/docs/r/application-development/system-update-sets/t_PreviewARemoteUpdateSet.html), application deployment, data retention and [HTTP Response Headers](https://www.servicenow.com/docs/r/servicenow-platform/http-response-header.html). <a href="#ref-176">[176]</a> <a href="#ref-193">[193]</a> <a href="#ref-194">[194]</a> <a href="#ref-195">[195]</a> <a href="#ref-196">[196]</a> <a href="#ref-197">[197]</a> <a href="#ref-198">[198]</a> <a href="#ref-199">[199]</a> <a href="#ref-200">[200]</a> <a href="#ref-204">[204]</a> <a href="#ref-205">[205]</a> <a href="#ref-234">[234]</a> <a href="#ref-235">[235]</a>
 
 **Companion books in this series**
