@@ -87,11 +87,11 @@ This book points to the others in the series rather than repeating them:
 
 ## Ten ideas that run through the book
 
-**1. The browser is not a security boundary.**
-Anything the browser is sent, a user can read. Anything the browser can call, a user can call, with any parameters. Hiding, disabling and validating in the browser are user experience, never protection.
+**1. Do not rely on the browser to enforce a user's permissions.**
+A user can inspect the data sent to a form and submit requests with different parameters. Hiding a field, making it read-only or validating its contents in the browser can guide the user. The server must decide what that user may read or change.
 
 **2. If access must be refused, enforce it on the server.**
-Access control lists are the standard enforcement point for record and field authorisation. Server-side validation, data policies, Business Rules and purpose-specific authorisation also matter. Client controls provide convenience, not enforcement.
+Access control lists are the standard enforcement point for record and field authorisation. Server-side validation, data policies, Business Rules and purpose-specific authorisation also matter. Form controls help users enter the right information.
 
 **3. Treat every client-callable component as an API.**
 A client-callable Script Include, Service Portal widget server script, Scripted REST resource, GraphQL resolver or AI agent may be called independently of the intended UI, subject to authentication and authorisation. Secure each as an API, not a helper for one form.
@@ -137,11 +137,11 @@ Why the client can never be trusted, and how to prove configuration safely witho
 
 A ServiceNow page is a program that runs on a computer you do not control: the user's browser. The user can watch, change or undo what that page does. They can open the developer tools, read every value the server sent, rewrite the page, replay the requests it made with different parameters, or ignore the page entirely and call the server directly.
 
-The distinction between client-side and server-side controls is central to the book:
+The distinction that matters here is between controls on the form and checks the server makes when it receives a request.
 
 | Runs where | Examples | Can a user bypass it? | What is it good for |
 |---|---|---|---|
-| **In the browser (client-side)** | UI Policies, Client Scripts, the form's read-only and mandatory states, hidden fields, UI Actions' client scripts | **Yes, always** | User experience: convenience, guidance, speed |
+| **Form controls in the browser** | UI Policies, Client Scripts, the form's read-only and mandatory states, hidden fields, UI Actions' client scripts | Yes, if the restriction exists only on the form | User experience: convenience, guidance, speed |
 | **On the server** | ACLs, Business Rules, data policies, query ACLs, the authentication layer | An operation may omit a check, apply it incorrectly or run with greater privileges than the user | Enforcement: deciding what is actually allowed |
 
 **A server-side check protects only the operations that apply it.** Which checks run, whose privileges does the operation use and are those privileges appropriate for the person making the request? <a href="#ref-203">[203]</a> <a href="#ref-147">[147]</a>
@@ -317,9 +317,13 @@ A record may be readable, accurate and relevant without being an authoritative s
 
 **Check the boundary.** Where a requirement specifies a threshold, establish whether it includes the boundary itself. Test values immediately below it, exactly at it and immediately above it. Chapter 21 gives a purchasing example.
 
+**Verify that legitimate operations still succeed.** A system that refuses every request can pass a test designed only to detect unauthorised access. Establish which operations must succeed as well as which must fail. Where requests compete for a limited resource, check that the service makes the required allocation without exceeding the limit. Chapter 18 gives an example.
+
 ### Make sure blue sees red
 
 A test that no one detects is only half a test. For each door, note whether the attempt showed up where it should: the transaction logs, the SIEM, an alert. A finding of "I read 4,000 records through a weak ACL and nothing fired" is as important as the weak ACL itself, because in a real incident the detection is what buys you time. Involve the security operations team so they are watching, and so the exercise improves their rules, not just your configuration.
+
+If the expected alert does not arrive within the agreed period, record that observation. Check whether the event was logged, the rule was triggered and the alert reached the right people before drawing a wider conclusion.
 
 **Assess prevention and detection separately.** If a prohibited operation succeeds, the preventive control has failed even if the security team receives an immediate alert. If the agreed design relies on detection alone, say so and check that the alert reached the right people.
 
@@ -374,7 +378,7 @@ Harborline's first configuration-security review took two days in a freshly clea
 
 # Part II: The client side
 
-The controls that live in the browser, and how to prove, in a minute, that they protect nothing.
+How to demonstrate, in a minute, why hiding a field or making it read-only on a form cannot enforce a user's permissions on the server.
 
 <a id="chapter-3"></a>
 
@@ -385,12 +389,12 @@ The controls that live in the browser, and how to prove, in a minute, that they 
 :::
 
 ::: {.question}
-**The question:** How can an administrator demonstrate, convincingly, that UI Policies and Client Scripts cannot protect data, so that the team stops relying on them and puts the control where it belongs?
+**The question:** How can you show a team why a UI Policy or Client Script alone cannot enforce who may read or change a field?
 :::
 
 ### The idea in plain words
 
-Chapter 1 explains why the browser cannot be trusted. Demonstrate it safely to the team who built the form by reading a hidden field or changing a read-only one. This helps them distinguish client-side controls from server-side enforcement. Two facts underpin the demonstration:
+Chapter 1 explains why the server must enforce the user's permissions. Demonstrate it safely to the team who built the form by reading a hidden field or changing a read-only one. This helps them distinguish client-side controls from server-side enforcement. Two facts underpin the demonstration:
 
 1. **The data is already in the browser.** If a field's value has been sent to the browser, hiding the field through a UI Policy does not remove that value from the browser.
 2. **Client-side state is yours to change.** Use the JavaScript object `g_form` to reverse the read-only, mandatory and visible states a UI Policy sets. <a href="#ref-17">[17]</a> <a href="#ref-18">[18]</a>
@@ -1318,7 +1322,7 @@ Separately inventory active Script Includes with *Sandbox enabled* selected on t
 ## 10. Scripted REST and the Table API
 
 ::: {.terms}
-**Acronyms in this chapter.** **API:** application programming interface. **REST:** representational state transfer. **ACL:** access control list. **OAuth:** Open Authorization, a token-based access standard. **OIDC:** OpenID Connect. **mTLS:** mutual Transport Layer Security. **IP:** Internet Protocol. **MIAC:** Machine Identity Access Controls. **SOAP:** Simple Object Access Protocol. **CORS:** cross-origin resource sharing. **HTTP:** Hypertext Transfer Protocol. **UI:** user interface. **XML:** Extensible Markup Language. **WSDL:** Web Services Description Language.
+**Acronyms in this chapter.** **API:** application programming interface. **REST:** representational state transfer. **ACL:** access control list. **OAuth:** Open Authorization, a token-based access standard. **OIDC:** OpenID Connect. **mTLS:** mutual Transport Layer Security. **IP:** Internet Protocol. **MIAC:** Machine Identity Access Controls. **SOAP:** originally Simple Object Access Protocol. **CORS:** cross-origin resource sharing. **HTTP:** Hypertext Transfer Protocol. **UI:** user interface. **XML:** Extensible Markup Language. **WSDL:** Web Services Description Language.
 :::
 
 ::: {.question}
@@ -1725,9 +1729,11 @@ Someone who can influence what the agent retrieves may be able to steer its answ
 
 ServiceNow documents how AI Search uses aggregated user interactions to tune the way it ranks results for each search profile. A change in ranking does not imply that the underlying language model has been retrained. <a href="#ref-430">[430]</a>
 
-For the Brazil release, ServiceNow documents a minimum of 10,000 stored search event signals per profile for successful relevancy tuning. The threshold applies to signals, which are distinct from users and searches. Below that threshold the existing model remains in use. A new model must outperform it on historical data and in live A/B testing before AI Search adopts it. Check whether tuning succeeded and which model the profile uses. <a href="#ref-430">[430]</a>
+For the Brazil release, ServiceNow documents a minimum of 10,000 stored search event signals per profile for successful relevancy tuning. The threshold applies to signals, which are distinct from users and searches. Below that threshold the existing model remains in use. A new model must outperform it on historical data and in live A/B testing before AI Search adopts it. ServiceNow does not expose the relevancy model itself to administrators. <a href="#ref-430">[430]</a>
 
-Review the search sources and result improvement rules for the profile in use. Where available, use *Search Preview* to examine the scores. ServiceNow Otto Genius Results can draw on the most relevant matches, and the answer in a conversation can differ from the results in the portal. Check which sources informed the answer. <a href="#ref-430">[430]</a> <a href="#ref-431">[431]</a>
+Review the search sources and result improvement rules for the profile in use. Check any available tuning results or errors. Where *Search Preview* is available, repeat the same query under the same user context. Record the active search profile, which rules were triggered, the order of the results and their relevancy scores. A change in ranking or score alone cannot tell you whether AI Search adopted a new model. <a href="#ref-430">[430]</a> <a href="#ref-436">[436]</a>
+
+ServiceNow Otto Genius Results can draw on the most relevant matches, and the answer in a conversation can differ from the results in the portal. Check which sources informed the answer. <a href="#ref-431">[431]</a>
 
 **Follow information through republication.** ServiceNow Otto can draft a knowledge article from a resolved or closed incident or customer service case. When generating an article from a case, the writer can select up to five additional relevant cases. <a href="#ref-428">[428]</a> <a href="#ref-429">[429]</a>
 
@@ -2026,7 +2032,7 @@ The assignment figures in [Appendix C.4](#audit-c4) count records. The separate 
 ## 14. System properties and hardening
 
 ::: {.terms}
-**Acronyms in this chapter.** **ACL:** access control list. **API:** application programming interface. **CSP:** Content Security Policy, a browser defence against injected content. **IP:** Internet Protocol. **MFA:** multi-factor authentication. **SSO:** single sign-on. **IdP:** identity provider. **XML:** Extensible Markup Language. **XXE:** XML external entity. **SIEM:** security information and event management. **LES:** Log Export Service. **UI:** user interface. **CSRF:** cross-site request forgery. **AI:** artificial intelligence. **HR:** human resources. **HTML:** Hypertext Markup Language. **JSON:** JavaScript Object Notation. **MID:** Management, Instrumentation and Discovery (MID Server). **REST:** representational state transfer. **SOAP:** Simple Object Access Protocol. **SOC:** security operations centre. **URL:** uniform resource locator.
+**Acronyms in this chapter.** **ACL:** access control list. **API:** application programming interface. **CSP:** Content Security Policy, a browser defence against injected content. **IP:** Internet Protocol. **MFA:** multi-factor authentication. **SSO:** single sign-on. **IdP:** identity provider. **XML:** Extensible Markup Language. **XXE:** XML external entity. **SIEM:** security information and event management. **LES:** Log Export Service. **UI:** user interface. **CSRF:** cross-site request forgery. **AI:** artificial intelligence. **HR:** human resources. **HTML:** Hypertext Markup Language. **JSON:** JavaScript Object Notation. **MID:** Management, Instrumentation and Discovery (MID Server). **REST:** representational state transfer. **SOAP:** originally Simple Object Access Protocol. **SOC:** security operations centre. **URL:** uniform resource locator.
 :::
 
 ::: {.question}
@@ -2275,7 +2281,7 @@ A Harborline developer turned off an output-escaping property to make a dashboar
 ## 15. Keys, certificates and secrets
 
 ::: {.terms}
-**Acronyms in this chapter.** **KMF:** Key Management Framework, ServiceNow's framework for cryptographic modules and keys. **MAP:** module access policy, the rule that decides who may use a cryptographic module. **AES:** Advanced Encryption Standard. **CBC:** cipher block chaining, an AES mode. **RSA:** Rivest–Shamir–Adleman, a common public-key algorithm. **ML-DSA:** Module-Lattice-Based Digital Signature Algorithm. **ML-KEM:** Module-Lattice-Based Key-Encapsulation Mechanism. **TLS / mTLS:** Transport Layer Security / mutual TLS. **SAML:** Security Assertion Markup Language, used for single sign-on. **JWT:** JSON Web Token. **CLE / CLEE:** Column Level Encryption / Column Level Encryption Enterprise. **API:** application programming interface. **ACL:** access control list, ServiceNow's record- and field-level permission rules. **FIPS:** Federal Information Processing Standards. **GCM:** Galois/Counter Mode. **HR:** human resources. **MID:** Management, Instrumentation and Discovery (MID Server). **NIST:** National Institute of Standards and Technology. **OAuth:** Open Authorization. **REST:** representational state transfer. **SHA-1:** Secure Hash Algorithm 1. **SOAP:** Simple Object Access Protocol.
+**Acronyms in this chapter.** **KMF:** Key Management Framework, ServiceNow's framework for cryptographic modules and keys. **MAP:** module access policy, the rule that decides who may use a cryptographic module. **AES:** Advanced Encryption Standard. **CBC:** cipher block chaining, an AES mode. **RSA:** Rivest–Shamir–Adleman, a common public-key algorithm. **ML-DSA:** Module-Lattice-Based Digital Signature Algorithm. **ML-KEM:** Module-Lattice-Based Key-Encapsulation Mechanism. **TLS / mTLS:** Transport Layer Security / mutual TLS. **SAML:** Security Assertion Markup Language, used for single sign-on. **JWT:** JSON Web Token. **CLE / CLEE:** Column Level Encryption / Column Level Encryption Enterprise. **API:** application programming interface. **ACL:** access control list, ServiceNow's record- and field-level permission rules. **FIPS:** Federal Information Processing Standards. **GCM:** Galois/Counter Mode. **HR:** human resources. **MID:** Management, Instrumentation and Discovery (MID Server). **NIST:** National Institute of Standards and Technology. **OAuth:** Open Authorization. **REST:** representational state transfer. **SHA-1:** Secure Hash Algorithm 1. **SOAP:** originally Simple Object Access Protocol.
 :::
 
 ::: {.question}
@@ -2937,7 +2943,7 @@ Where possible, have the receiver record the identifier and carry out the operat
 
 Idempotency prevents a retry from issuing a second badge for the same request. Concurrency control keeps two separate requests from claiming the same place. Check how the service counts issued and reserved badges against the venue's limit.
 
-Confirm that the service allocates at most one place, even if either request is retried. Cancel the successful reservation and check with facilities when the place becomes available again under the venue's policy. Chapter 21 gives a purchasing example.
+Assume both requests are valid and one place remains. Confirm that the service allocates no more than one place. If the venue's policy requires it to fill that place, check that exactly one request succeeds. Retrying either request must leave the total unchanged. Cancel the successful reservation and check with facilities when the place becomes available again under the venue's policy. Chapter 21 gives a purchasing example.
 
 ### The other ways an automation starts
 
@@ -3211,7 +3217,7 @@ Check the boundary as well. Under Harborline's policy, project expenditure of £
 ## 22. Outbound integrations and server-side request security
 
 ::: {.terms}
-**Acronyms in this chapter.** **REST:** representational state transfer. **SOAP:** Simple Object Access Protocol. **HTTP:** Hypertext Transfer Protocol. **SSRF:** server-side request forgery. **MID:** management, instrumentation and discovery. **HTTPS:** Hypertext Transfer Protocol Secure (HTTP over TLS). **URL:** uniform resource locator.
+**Acronyms in this chapter.** **REST:** representational state transfer. **SOAP:** originally Simple Object Access Protocol. **HTTP:** Hypertext Transfer Protocol. **SSRF:** server-side request forgery. **MID:** management, instrumentation and discovery. **HTTPS:** Hypertext Transfer Protocol Secure (HTTP over TLS). **URL:** uniform resource locator.
 :::
 
 ::: {.question}
@@ -3340,6 +3346,9 @@ Data access
 - Where the caller's query permissions must apply, use methods that
   enforce them, such as addUserQuery().
 - Enforce record and field access separately.
+- For user-facing queries, apply all relevant security data filters before
+  counting or returning records. Enable them explicitly if the query method
+  does not apply them by default.
 - Never use setWorkflow(false) or the system's rights to get around ACLs or
   business rules. Do not introduce workflow suppression without explicit approval,
   a narrowly justified operation and tests for skipped validation, auditing and
@@ -3367,6 +3376,8 @@ Delivery
 ```
 
 To preserve the structure of the query, choose the field and operator on the server and supply the comparison value separately. Whether the caller may filter on that field is a separate question. Even with `GlideRecordSecure`, query ACL enforcement requires explicit opt-in (Chapters 5 and 8). <a href="#ref-21">[21]</a> <a href="#ref-203">[203]</a> <a href="#ref-220">[220]</a> <a href="#ref-301">[301]</a>
+
+Record and field access checks do not establish that security data filters have been applied. In particular, `canRead()` does not evaluate these filters. Chapter 8 explains why this matters even when the caller receives only a count. <a href="#ref-22">[22]</a> <a href="#ref-28">[28]</a>
 
 Treat this file as code. Researchers at Pillar Security showed in 2025 that a rules file can carry instructions a human reviewer cannot see, hidden with invisible Unicode characters, which steer the assistant into writing backdoors. Keep the file in source control, review every change to it, reject files copied from untrusted sources, and scan it for hidden characters.
 
@@ -3405,6 +3416,8 @@ Check it against the attached house rules and these questions:
    Does the server choose the fields and operators and validate the values?
    Where the caller's query permissions apply, what enforces them?
    Are record and field permissions checked separately?
+   Which security data filters apply to the query? Are they enforced before
+   records are counted or returned?
 3. Does any new table or field lack ACLs? Is any control only in the browser?
 4. Are there secrets, setWorkflow(false), NOESC/no_escape, innerHTML, or
    addEncodedQuery() with input? For setWorkflow(), trace the actual argument,
@@ -3695,7 +3708,7 @@ This is an illustrative answer based on Harborline's fictional case; adapt the s
 
 - **A review with no record,** so nothing can be retested or handed over.
 - **Fixes by hand, no Instance Scan or pipeline gate,** so the doors reopen.
-- **No detection,** so a real attacker would never be seen.
+- **No expected alert,** and nobody checked whether the event was recorded, the detection rule was triggered or the alert reached the right people within the agreed period.
 - **One review, never repeated,** when an upgrade or a project can reopen doors.
 
 ::: {.tip}
@@ -5922,7 +5935,7 @@ If a concurrent edit was possible, repeat the check while changes are paused. Ch
 
 **SNMP** (*Simple Network Management Protocol*): Device-management and trap protocol; v1/v2c use community strings without strong cryptographic authentication, while v3 supports authentication and privacy.
 
-**SOAP**: Simple Object Access Protocol.
+**SOAP**: An XML-based messaging protocol, originally called Simple Object Access Protocol. <a href="#ref-437">[437]</a> <a href="#ref-438">[438]</a>
 
 **SOC**: security operations centre.
 
@@ -6042,7 +6055,7 @@ If a concurrent edit was possible, repeat the check while changes are paused. Ch
 
 **Processing script**: The server-side script of a UI page that runs when the page's form is submitted; it must re-check authority rather than trust posted fields.
 
-**Prompt injection**: Instructions placed in text an AI model reads, to make it ignore its rules. *Second-order* prompt injection steers one agent into recruiting another, more privileged one.
+**Prompt injection**: An attempt to influence an AI model's intended behaviour by causing it to treat untrusted content as instructions. The content may come directly from a user or indirectly through a document, image, retrieved record or tool response. In the *second-order prompt injection* example in Chapter 12, one agent is induced to recruit another with greater privileges. <a href="#ref-82">[82]</a> <a href="#ref-418">[418]</a>
 
 **Public page / public widget**: A UI Page with an active entry in `sys_public`, or a Service Portal page or widget marked *Public*. Check what is reachable anonymously and which data the server returns. <a href="#ref-380">[380]</a> <a href="#ref-123">[123]</a> <a href="#ref-122">[122]</a>
 
@@ -7394,6 +7407,15 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 **<span id="ref-435">[435]</span>** ServiceNow documentation: *Assess quality of a change request* (Brazil).  
 <https://www.servicenow.com/docs/r/it-service-management/now-assist-for-it-service-management-itsm/now-assist-itsm-aiagents-assess-quality-change-request-workflow.html>
 
+**<span id="ref-436">[436]</span>** ServiceNow documentation: *Admin tools in the new Search Preview UI* (Brazil).  
+<https://www.servicenow.com/docs/r/platform-administration/ai-search/search-preview-ui-new-admin-tools.html>
+
+**<span id="ref-437">[437]</span>** W3C: *Simple Object Access Protocol (SOAP) 1.1*.  
+<https://www.w3.org/TR/2000/NOTE-SOAP-20000508/>
+
+**<span id="ref-438">[438]</span>** W3C: *SOAP Version 1.2 Part 1: Messaging Framework* (Second Edition).  
+<https://www.w3.org/TR/soap12-part1/>
+
 **Further reading by topic**
 
 - ServiceNow documentation and Support on Service Portal client APIs, historical client-side GlideRecord behaviour and ACL debugging. <a href="#ref-308">[308]</a> <a href="#ref-309">[309]</a> <a href="#ref-310">[310]</a>
@@ -7446,7 +7468,7 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 - ServiceNow documentation on long-term memory, AI Search, case and knowledge retrieval, and processing documents and images. <a href="#ref-419">[419]</a> <a href="#ref-420">[420]</a> <a href="#ref-421">[421]</a> <a href="#ref-422">[422]</a> <a href="#ref-423">[423]</a>
 - ServiceNow documentation on retrieving current approval details and checking the outcome of an approval request. <a href="#ref-424">[424]</a> <a href="#ref-425">[425]</a>
 - Huang and Hughes on agent oversight, delegation and resource use, and Neelakrishnan on feedback, conversational context and retrieval. <a href="#ref-426">[426]</a> <a href="#ref-427">[427]</a>
-- ServiceNow documentation on drafting knowledge articles from incidents and cases, search relevancy and differences between search experiences. <a href="#ref-428">[428]</a> <a href="#ref-429">[429]</a> <a href="#ref-430">[430]</a> <a href="#ref-431">[431]</a>
+- ServiceNow documentation on drafting knowledge articles from incidents and cases, search relevancy and differences between search experiences. <a href="#ref-428">[428]</a> <a href="#ref-429">[429]</a> <a href="#ref-430">[430]</a> <a href="#ref-436">[436]</a> <a href="#ref-431">[431]</a>
 - ServiceNow documentation on MCP tool descriptions and monitoring assist consumption and tool executions. <a href="#ref-432">[432]</a> <a href="#ref-433">[433]</a>
 - AppOmni research: "BodySnatcher" (CVE-2025-12420) on the Virtual Agent API and Now Assist AI Agents, and second-order prompt injection through agent-to-agent discovery. <a href="#ref-81">[81]</a> <a href="#ref-82">[82]</a>
 - BeyondTrust research on ServiceNow server-side scripting, execution trust, scopes and access boundaries. <a href="#ref-83">[83]</a> The specific demonstration of privilege escalation through AI agent script tools and Flow Designer action script steps could not be independently located.
