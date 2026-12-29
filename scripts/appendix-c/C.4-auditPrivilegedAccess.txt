@@ -8,7 +8,13 @@
  * before it can be classified as an offboarding failure.
  *
  * Omit an argument or pass null, undefined or a blank string to keep its default. An
- * empty array also restores the default list. Use an array for multiple values.
+ * empty array also restores the default list. A supplied role name or non-empty
+ * array replaces the defaults for that parameter. Retain all roles of interest.
+ *
+ * Where non-administrators may impersonate users, include 'impersonator' in
+ * powerful. Neither the defaults nor the '_admin' suffix check covers it.
+ * A role assignment or inheritance path alone cannot establish whether the
+ * user can impersonate someone. See Chapter 13 for the applicable restrictions.
  *
  * @param {boolean} [summaryOnly=false] - Set to true to suppress detail rows. Counts,
  *     progress and diagnostic messages are still logged.
