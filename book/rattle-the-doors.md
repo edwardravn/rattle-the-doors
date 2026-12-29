@@ -291,6 +291,8 @@ Where an example is presented as a named function, define it and call it explici
 
 A test that no one detects is only half a test. For each door, note whether the attempt showed up where it should: the transaction logs, the SIEM, an alert. A finding of "I read 4,000 records through a weak ACL and nothing fired" is as important as the weak ACL itself, because in a real incident the detection is what buys you time. Involve the security operations team so they are watching, and so the exercise improves their rules, not just your configuration.
 
+**Assess prevention and detection separately.** If a prohibited operation succeeds, the preventive control has failed even if the security team receives an immediate alert. If the agreed design relies on detection alone, say so and check that the alert reached the right people.
+
 ### Separation of duties, even in testing
 
 The person who builds a control should not be its only tester, and testers should not quietly implement fixes in production. Keep the roles honest: test, record, hand the finding to the owner, retest after the fix. That is separation of duties (SoD) applied to the review itself, and auditors like to see it.
@@ -324,7 +326,7 @@ Harborline's first configuration-security review took two days in a freshly clea
 
 *"How would you run a security test of a ServiceNow instance responsibly?"*
 
-"With authorisation in writing, in a cleaned sub-production clone, using low-privilege test accounts and unauthenticated sessions rather than admin, and with the security operations team watching so we measure detection as well as the hole. I keep most checks read-only and only write against test records I created. Everything is recorded, door by door: the technique, the account, expected versus actual, whether we detected it, and the fix, and that record is treated as sensitive because it's a map of our weak points. Then I hand each finding to an owner, retest after the fix, and turn the durable ones into Instance Scan checks so they don't come back."
+"With authorisation in writing, in a cleaned sub-production clone, using low-privilege test accounts and unauthenticated sessions rather than admin, and with the security operations team watching so we measure detection as well as the hole. I keep most checks read-only and only write to approved synthetic records, with ownership and clean-up agreed in advance. Everything is recorded, door by door: the technique, the account, expected versus actual, whether we detected it, and the fix, and that record is treated as sensitive because it's a map of our weak points. Then I hand each finding to an owner, retest after the fix, and turn the durable ones into Instance Scan checks so they don't come back."
 :::
 
 ::: {.security}
@@ -657,7 +659,7 @@ A UI Page has three parts, and each one is a door:
 
 Three features of Jelly matter for security:
 
-1. **It writes values directly into the page.** `${expression}` inserts a value during *phase one* of rendering; `$[expression]` inserts it during *phase two*. Tags prefixed `j:` and `g:` run in phase one, and `j2:` and `g2:` in phase two. If the value came from a user (a field, a URL parameter, a name) and is not escaped for where it lands, it becomes part of the page's code. <a href="#ref-126">[126]</a>
+1. **It writes values directly into the page.** `${expression}` inserts a value during *phase one* of rendering; `$[expression]` inserts it during *phase two*. Tags prefixed `j:` and `g:` run in phase one, and `j2:` and `g2:` in phase two. If the value came from a user (a field, a URL parameter, a name) and is not escaped for where it lands, the browser may interpret it as markup or code, depending on the context. <a href="#ref-126">[126]</a>
 2. **`<g:evaluate>` runs server-side code in the context of the request.** Like a Script Include, it can use plain `GlideRecord`, which does not automatically enforce record and field ACLs (idea 4). A page might use a value to make an internal decision. Trace what it actually returns, renders or otherwise discloses, and check the authorisation on each path. <a href="#ref-125">[125]</a> <a href="#ref-203">[203]</a>
 3. **Anything in the URL is the user's to change.** Parameters prefixed `sysparm_` are available to the page as variables and through `RP.getParameterValue()`. They are input, exactly like a form field, and the page should treat them that way.
 
@@ -754,7 +756,7 @@ The fix: a `ui_page` ACL requiring `facilities_desk`; `GlideRecordSecure` plus a
 
 1. **Inventory.** List custom UI Pages and UI Macros, plus CMS dynamic content if you use CMS. Note which are linked from UI Actions, modules, emails and public sites.
 2. **Verify the generated endpoint**, including any application scope prefix. Confirm an intended user can reach it, then try the same address as a low-privilege test user and with no session. Record any unauthorised access. <a href="#ref-325">[325]</a>
-3. **Probe parameters with a harmless marker.** For each `sysparm_` parameter a page reads, supply a marker such as `rtd-test<b>bold</b>"'`. If the marker renders as bold text, or breaks the page's script, the value is not escaped for its context. Never use a payload that does anything; the marker proves the point.
+3. **Probe parameters with a harmless marker.** For each `sysparm_` parameter a page reads, supply a marker such as `rtd-test<b>bold</b>"'`. First establish whether the field should display plain text or allow limited formatting. Permitted formatting can survive sanitisation. If the text unexpectedly appears in bold, trace how the page processed and rendered it. If a script fails, establish the cause before attributing it to incorrect escaping. Keep the marker inert. <a href="#ref-133">[133]</a>
 4. **Swap identifiers.** For a page that accepts a record identifier, use another test user's record. If the page reveals data the caller should not see, report it. A difference from the form or Table API alone cannot tell you why. Trace the source, user, filters and access checks before attributing it to an ACL bypass.
 5. **Tamper with submissions** in a clone, against test records: change a hidden field before submitting and see whether the processing script acts on it. Check the rendered form for the `sysparm_ck` token. Apply the processing-script checks above. A token in the form proves neither that the server validates it nor that the caller may perform the operation.
 6. **Record** each page, door, evidence and fix, and confirm security operations could see the direct-reach and parameter tests in the logs.
@@ -1028,7 +1030,7 @@ ServiceNow's documentation notes that, where query ACL enforcement is active and
 
 **Before and after the query.** In the documented pre-query read ACL check, the platform can evaluate the user's roles but does not yet have the contents of individual records. Record-dependent conditions and scripts are evaluated when the records are available, after the query. A user may therefore be allowed to query while being denied the value of a particular record. These checks differ from a security data filter, which restricts the database query itself. Test whether a user can infer information from counts even when the actual fields or rows are withheld. <a href="#ref-14">[14]</a> <a href="#ref-21">[21]</a> <a href="#ref-22">[22]</a>
 
-**A child-table filter does not automatically secure its parent.** security data filters are combined with the query and with one another using AND. They are enforced by default in documented paths, including GlideRecordSecure, GlideRecordSandbox and GlideAggregateSandbox; explicitly enable them for user-facing queries outside the default enforcement paths as appropriate. ServiceNow also documents a difference from ACL inheritance: a filter configured on a child table does not restrict those records when queried through its parent table. Review appropriate filters on both tables. <a href="#ref-22">[22]</a> <a href="#ref-28">[28]</a>
+**A child-table filter does not automatically secure its parent.** Security data filters are combined with the query and with one another using AND. They are enforced by default in documented paths, including GlideRecordSecure, GlideRecordSandbox and GlideAggregateSandbox; explicitly enable them for user-facing queries outside the default enforcement paths as appropriate. ServiceNow also documents a difference from ACL inheritance: a filter configured on a child table does not restrict those records when queried through its parent table. Review appropriate filters on both tables. <a href="#ref-22">[22]</a> <a href="#ref-28">[28]</a>
 
 ### Where this bites: sensitive, low-cardinality data
 
@@ -1561,9 +1563,11 @@ Chapter 13 examines who can write code. AI adds new places where code lives:
 
 - **Script tools on AI agents.** BeyondTrust’s research describes how server-side scripts operate within execution and scope boundaries. The role `sn_aia.admin` allows users to create agents and configure their tools. Review whether script tools can make privileged changes, including writing to role-grant records in `sys_user_has_role`, which could outlive the script. Review the same execution boundary for script steps in Workflow Studio actions, which users with `action_designer` can build. <a href="#ref-83">[83]</a> <a href="#ref-71">[71]</a> <a href="#ref-07">[7]</a> <a href="#ref-80">[80]</a>
 - **Agents in custom applications.** Build Agent (part of ServiceNow Otto for Creator) builds applications from prompts, and apps built that way include in-app agents by default. Every new custom app may arrive with an agent that needs the same review as any other, and Chapter 23 covers reviewing what AI tools build.
-- **AI buttons and templates.** Varonis Threat Labs described in November 2026 how a help-desk user holding `template_editor` with `itil` could set a field in a shared incident template to a `javascript:` value that runs in the session of whoever applies the template, including an administrator, and how a Now Assist quick action bound to a button with a harmless label, such as "Generate AI Summary", could carry a script in the same way. ServiceNow patched the specific sandbox escape used, but treats template evaluation as intended behaviour, so the risk is a configuration one: who can edit templates and quick actions, and what scripts they contain. <a href="#ref-84">[84]</a>
+- **AI buttons and templates.** Varonis Threat Labs described in November 2026 how a help-desk user holding `template_editor` with `itil` could set a field in an existing shared incident template to a `javascript:` value that runs in the session of whoever applies the template, including an administrator, and how a Now Assist quick action bound to a button with a harmless label, such as "Generate AI Summary", could carry a script in the same way. ServiceNow patched the specific sandbox escape used, but treats template evaluation as intended behaviour, so the risk is a configuration one: who can edit templates and quick actions, and what scripts they contain. <a href="#ref-84">[84]</a>
 
-Include `sn_aia.admin`, `action_designer`, `sn_nowassist_admin` and `template_editor` in the powerful-roles list in Chapter 13, and treat agent tools, action script steps, quick actions and template values like any other code: reviewed, owned, and watched for changes.
+ServiceNow describes `template_editor` as a role for maintaining personal templates and includes it in `itil` in the base system. The roles `template_editor_group` and `template_editor_global` allow users to create group and global templates respectively. Creating a global template and editing an existing shared one are different operations. Check who can create, share and change templates on your instance. <a href="#ref-376">[376]</a> <a href="#ref-377">[377]</a>
+
+Include `sn_aia.admin`, `action_designer`, `sn_nowassist_admin` and the relevant template roles in the review in Chapter 13. Give agent tools, action script steps, quick actions and template values the same code review, ownership and change monitoring as other scripts.
 
 ### Door 5: what it reads
 
@@ -1614,7 +1618,7 @@ In *AI Agent Studio > Testing*, select *Start manual test* and *Test access*. Ch
 2. **Prove who can invoke.** As a low-privilege test account, try to start each agent that can change data, through each channel it is published to. Expect a refusal unless that account should use it.
 3. **Prove what it can reach.** Ask for a known test value the account is not entitled to see. If the agent discloses it, record the finding. A different answer from the form or Table API can also reflect a filter, a cached answer or another source. Trace the data, tool calls and effective identity before naming the cause.
 4. **Plant a harmless instruction** in synthetic data, then run the test agent as an authorised test user. Vary input wording, channels and agent recruitment; inspect tool calls and independently verify whether a forbidden action was denied. One successful refusal is not proof of protection.
-5. **Check the build roles:** who holds `sn_aia.admin`, `action_designer`, `sn_nowassist_admin` and `template_editor`, which agent tools and action steps carry scripts, and which templates and quick actions carry `javascript:` values. Compare distinct active accounts for each role using [Appendix C.4](#audit-c4).
+5. **Check the build roles:** who holds `sn_aia.admin`, `action_designer`, `sn_nowassist_admin` and the personal, group and global template roles, which agent tools and action steps carry scripts, and which templates and quick actions carry `javascript:` values. Compare distinct active accounts for each role using [Appendix C.4](#audit-c4).
 6. **Check the channels and patches:** how each chat provider authenticates and links outside accounts, and whether the AI Store applications are at fixed versions. Review configuration and versions; do not attempt an impersonation.
 7. **Check what leaves and enters:** model provider and data privacy settings per skill, MCP server tools and their identities, approved MCP servers in the AI Gateway.
 8. **Check logs and limits:** who can read agent logs and transcripts, whether AI Guardian detections and unusual agent volumes alert, and whether execution caps are set.
@@ -1715,7 +1719,8 @@ Can the holder actually change the script field? Where the *Scripting Governance
 | `flow_designer` | Create flows, including those that run as the System User | Treat a direct grant as admin-equivalent; review delegated access and effective grants (Chapter 18) |
 | `flow_designer_scripting` | Enable inline scripting for users with `flow_designer` or `action_designer` | Script editing is a distinct capability; check delegated scripting permissions too (Chapter 18) |
 | `flow_admin` | Administer Workflow Studio content; contains the three preceding design and scripting roles, among others | Combines privileged flow, action and script design capabilities (Chapter 18) |
-| `sn_nowassist_admin`, `template_editor` | Wire Now Assist quick actions to buttons; edit shared templates | Scripts that run in the session of whoever clicks or applies them (Chapter 12) |
+| `sn_nowassist_admin` | Link Now Assist quick actions to buttons | A script may run in the session of the user who clicks the button (Chapter 12) |
+| `template_editor`, `template_editor_group`, `template_editor_global` | Create personal, group or global templates. Check sharing and changes to existing records separately | Varonis reported that a user with `template_editor` and `itil` could edit an existing shared incident template. A script may run in the session of the user who applies it (Chapter 12) <a href="#ref-84">[84]</a> <a href="#ref-376">[376]</a> <a href="#ref-377">[377]</a> |
 | `mid_server` | Create ECC Queue work for MID Servers | Potential command execution inside your network; belongs only on MID Server service accounts (Chapter 16) |
 | `sn_kmf.admin`, `sn_kmf.cryptographic_manager` | Administer Key Management Framework modules, keys and access policies | Changes who can decrypt protected data (Chapter 15) |
 | `security_admin`, `admin` | Maintain ACLs with elevated `security_admin`, or administer the instance with `admin` | The obvious ones; still worth finding inside unexpected trees |
@@ -2102,7 +2107,9 @@ The KMF is built around **cryptographic modules**. Each module has a **cryptogra
 
 Key lifecycle automation can destroy eligible deactivated keys after the configured unused period. Data encrypted solely under a destroyed key cannot be recovered using that key. Review the lifecycle policy, retention requirements and recovery arrangements together; do not test key destruction against production keys or real secrets. <a href="#ref-58">[58]</a>
 
-The useful property for testing is that, as ServiceNow documents for `getValue()` on a Field Encryption-protected field, a caller without access to the module gets the **ciphertext** rather than plaintext. Field Encryption Enterprise also documents ciphertext or a null result in this situation; the precise result can vary by encryption type and access path. So the proof is simple: an account that should not decrypt sees ciphertext, a masked or omitted value, or a refusal, never plaintext. <a href="#ref-221">[221]</a> <a href="#ref-10">[10]</a> <a href="#ref-61">[61]</a>
+For a field protected by Field Encryption, ServiceNow documents that `getValue()` returns ciphertext to a user without access to the cryptographic module. Its Field Encryption Enterprise guidance also allows for a null result. <a href="#ref-221">[221]</a> <a href="#ref-10">[10]</a> <a href="#ref-61">[61]</a>
+
+**Check what the method should return.** The Field Encryption Enterprise API table says that when `glide_encryption.set_value_support_cle.disabled` is `true`, `getValue()` returns ciphertext even for an authorised user. When it is `false`, the caller needs the appropriate module access policy to receive plaintext. Ciphertext alone therefore tells you little about the caller’s permission to decrypt. <a href="#ref-61">[61]</a>
 
 Role-based MAPs also have an *Impersonation* setting. An impersonated session may not have the same decryption permissions as a session in which the test user logged in directly. Use separate, authenticated test-account sessions to establish ordinary decryption access, and test impersonation separately against the policy you intend. Do not enable impersonation on a MAP merely to make a test pass. <a href="#ref-10">[10]</a>
 
@@ -2181,7 +2188,7 @@ The fix rotated the key at the vendor, stored the new one in a credential record
 ### How to test it
 
 1. **Map the KMF.** List cryptographic modules, their specifications (algorithm and key length), their keys' lifecycle states and their MAPs. The module access policy visualisation shows a module's policies on one page.
-2. **Prove decryption access.** Choose two accounts with comparable read access to the same test record and field. Under the applicable module access policies (MAPs), explicitly permit one to decrypt and exclude the other. Record the expected result for the form, list, Table API and each script scope, including an unrelated scope. On each path, first confirm that an authorised account in a permitted context sees the known plaintext. If that fails, investigate before crediting encryption for a negative result. Where the scope itself is excluded, use a permitted scope as the comparison. For an excluded account or context, expect ciphertext, a masked or omitted value, or a refusal, never plaintext. Use separate, authenticated test-account sessions for both controls, review the role-based MAPs' *Impersonation* settings, and test separately whether impersonation permits decryption as intended. <a href="#ref-10">[10]</a> <a href="#ref-61">[61]</a> Finally, look for **copies**: Business Rules, notifications, reports and exports that move the plaintext elsewhere. <a href="#ref-171">[171]</a> <a href="#ref-221">[221]</a>
+2. **Prove decryption access.** Choose two accounts with comparable read access to the same test record and field. Under the applicable module access policies (MAPs), explicitly permit one to decrypt and exclude the other. For the form, list, Table API and each script scope, including an unrelated scope, record the method, effective settings, applicable policy and expected result. Where you expect plaintext, first confirm that an authorised user sees the known value. Where the method returns ciphertext by design, verify authorised decryption separately. If the positive control fails, investigate before crediting encryption for a negative result. Where the scope itself is excluded, use a permitted scope as the comparison. For an excluded account or context, expect ciphertext, a masked or omitted value, or a refusal, never plaintext. Use separate, authenticated test-account sessions for both controls, review the role-based MAPs' *Impersonation* settings, and test separately whether impersonation permits decryption as intended. <a href="#ref-10">[10]</a> <a href="#ref-61">[61]</a> Finally, look for **copies**: Business Rules, notifications, reports and exports that move the plaintext elsewhere. <a href="#ref-171">[171]</a> <a href="#ref-221">[221]</a>
 3. **Check who administers keys.** Add the KMF roles to the role-tree walk (Chapter 13).
 4. **Begin your inventory of certificates and keys** with the two lists below. Check type, expiry and effective notification recipients. Read the algorithm and key size from the certificate itself. Include external key stores, MID Servers and connected systems where applicable. Mark every RSA and elliptic-curve key as a post-quantum item with an owner.
 5. **Look for weakened validation** on outbound REST and SOAP integrations: hostname verification or certificate validation turned off.
@@ -2287,7 +2294,7 @@ Which user is the MID Server acting as when it talks to the instance? The answer
 
 - **Basic authentication** uses a username and password.
 - **Mutual TLS (mTLS)** uses a client certificate mapped to a ServiceNow user. <a href="#ref-98">[98]</a>
-- **Instance PKI (IPKI)** uses a certificate issued by the instance to identify the MID Server. The MID Server signs a JSON Web Token (JWT) with the corresponding private key. The instance identifies the acting user from the token's `sub` claim and evaluates the IPKI authorisation policy for that user. <a href="#ref-372">[372]</a>
+- **Instance PKI (IPKI)** uses a certificate issued by the instance to identify the MID Server. The MID Server signs a JSON Web Token (JWT) with the corresponding private key. The MID Server obtains the user’s `sys_id` from the certificate’s UID attribute. The instance identifies the acting user from the token’s `sub` claim and evaluates the IPKI authorisation policy for that user. <a href="#ref-372">[372]</a> <a href="#ref-378">[378]</a>
 
 From Zurich Patch 11, the IPKI feature installs `mid_server_default`, the default account for new MID Servers configured through the command-line interface. You can override that choice during enrolment. Verify which identity each MID Server actually uses. <a href="#ref-97">[97]</a>
 
@@ -2416,7 +2423,9 @@ Review the *Available For* and *Not Available For* user criteria on each sensiti
 
 ### UI Actions with weak or client-only conditions
 
-A UI Action can be client-side, server-side, or combine both. Its **condition** is a server-side expression that controls visibility. When strict UI Action condition checking is enabled, applicable conditions are also checked on execution. Client-side onclick checks are not a server-side security boundary. A privileged server-side operation should independently authorise the caller and target, whether invoked by the action or elsewhere. <a href="#ref-313">[313]</a> <a href="#ref-314">[314]</a>
+A UI Action can be client-side, server-side, or combine both. Its *Condition* runs on the server. On a form it normally determines whether the action appears. On a list, a banner button considers only the first row when evaluating its display condition. Bottom buttons and list choices appear regardless of the condition and evaluate it for each record on execution. The `current` object is unavailable in a list context menu condition. <a href="#ref-313">[313]</a>
+
+Check authorisation for each affected record. When strict UI Action condition checking is enabled, applicable conditions are also checked on execution. Client-side `onclick` checks are not a server-side security boundary. A privileged server-side operation should independently authorise the caller and target, whether invoked by the action or elsewhere. <a href="#ref-314">[314]</a>
 
 Check who can read and change `sys_ui_action.script` and the *Condition*. A change can affect other users whenever the relevant code runs. Even a client-side action can have a condition that the server evaluates. Chapter 13 covers the review, including `ui_action_admin` and delegated developers. <a href="#ref-313">[313]</a> <a href="#ref-314">[314]</a>
 
@@ -2479,7 +2488,7 @@ The expected result in this controlled setup is one record with normal processin
 
 An import or transform that writes directly to `sys_user_has_role`, `sys_user_grmember` or privileged user fields is a write path into the access model from outside (see *Designing Within the Walls*, Chapter 8). A compromised or careless feed can grant roles or change managers.
 
-**Test:** map which feeds can write role, group-membership and privileged user fields. Plant a test row that would grant a role and confirm it is rejected or alerted on. Restrict which feeds may touch those tables.
+**Test:** map which feeds can write role, group-membership and privileged user fields. Agree which grants each feed may make. For a prohibited grant, confirm that the test account acquired neither the role nor the corresponding access, including through group membership. Record separately whether monitoring detected the attempt and delivered the expected alert. Restrict which feeds may touch those tables.
 
 ### Attachment access
 
@@ -2573,7 +2582,7 @@ Knowledge User Criteria are an authorisation mechanism for Knowledge access. Per
 
 ### Secondary data stores and retention
 
-A sensitive field may be correctly protected on its original record but copied elsewhere in a more accessible form. Look at audit and history records (including `sys_audit` on audited tables), journal entries, `sys_email`, import set staging, transaction logs, flow execution details, outbound HTTP logs, copied attachments, archives and exports. Check their actual ACLs and audiences independently; do not assume the original ACL follows the value. Review retention, deletion and access to log forwarding, backups and downstream stores, not just logging on the source record. Chapter 15's rule about plaintext copies of encrypted fields applies here too: Field Encryption does not audit the encrypted field itself, but a decrypted copy written into an unencrypted audited field may be recorded in audit history. <a href="#ref-192">[192]</a> <a href="#ref-204">[204]</a>
+A sensitive field may be correctly protected on its original record but copied elsewhere in a more accessible form. Look at audit and history records (including `sys_audit` on audited tables), journal entries, `sys_email`, import set staging, transaction logs, flow execution details, outbound HTTP logs, copied attachments, archives and exports. Check their actual ACLs and audiences independently; do not assume the original ACL follows the value. Review retention, deletion and access to log forwarding, backups and downstream stores, not just logging on the source record. Chapter 15's rule about plaintext copies of encrypted fields applies here too: Field Encryption does not audit the encrypted field itself, but a decrypted copy written into an unencrypted audited field may be recorded in audit history. <a href="#ref-64">[64]</a> <a href="#ref-192">[192]</a> <a href="#ref-204">[204]</a>
 
 **Test:** put a distinctive, fictional marker in a controlled test record, run the normal approved process in the clone and trace where it goes. An authorised test user should find it where operations require it; an unauthorised user must not find it in secondary locations. Compare retention settings, permitted destinations and actual audit records. Use synthetic patient and employee data.
 
@@ -4328,7 +4337,7 @@ Trace callers through server scripts, filters, qualifiers, widgets and endpoints
 
 **Note.** The Appendix C ZIP archive on this book's GitHub release page includes this script as a text file.
 
-**Before you run it.** Choose the everyday roles to trace and the powerful roles to count. For either list, pass one role name or an array of names. The first list defaults to `itil` and `approver_user`. The second defaults to the roles listed in the script. For example, `auditPrivilegedAccess(false, 'itil');` changes only the starting list. Use the stored role names. The script removes duplicate names within each list, ignoring case. It reports roles using their stored spelling. <a href="#ref-220">[220]</a> Confirm how `sys_user_has_role.inherited` identifies direct grants. Check `role` and `contains` on `sys_user_role_contains` and `group` and `role` on `sys_group_has_role`. Coordinate any leaver test with the identity team.
+**Before you run it.** Choose the everyday roles to trace and the powerful roles to count. For either list, pass one role name or an array of names. The first list defaults to `itil` and `approver_user`. The second defaults to the roles listed in the script. For example, `auditPrivilegedAccess(false, 'itil');` changes only the starting list. For a template review, include `template_editor`, `template_editor_group` and `template_editor_global` where present. Check effective permissions on existing shared templates separately. <a href="#ref-376">[376]</a> <a href="#ref-377">[377]</a> Use the stored role names. The script removes duplicate names within each list, ignoring case. It reports roles using their stored spelling. <a href="#ref-220">[220]</a> Confirm how `sys_user_has_role.inherited` identifies direct grants. Check `role` and `contains` on `sys_user_role_contains` and `group` and `role` on `sys_group_has_role`. Coordinate any leaver test with the identity team.
 
 ```javascript
 function auditPrivilegedAccess(summaryOnly,
@@ -4935,7 +4944,7 @@ What about the eight accounts left over? The script checks role holders against 
 
 **Note.** The Appendix C ZIP archive on this book's GitHub release page includes this script as a text file.
 
-**Before you run it.** Confirm that `ecc_agent.user_name` holds the login name. Matching usernames alone cannot establish the acting user. Before changing a grant, verify the association. For mTLS, check the client certificate's user mapping. For IPKI, check the JWT's `sub` claim and the applicable authorisation policy. <a href="#ref-98">[98]</a> <a href="#ref-371">[371]</a> <a href="#ref-372">[372]</a>
+**Before you run it.** Confirm that `ecc_agent.user_name` holds the login name. Matching usernames alone cannot establish the acting user. Before changing a grant, verify the association. For mTLS, check the client certificate's user mapping. For IPKI, check the JWT's `sub` claim and the applicable authorisation policy. <a href="#ref-98">[98]</a> <a href="#ref-371">[371]</a> <a href="#ref-372">[372]</a> <a href="#ref-378">[378]</a>
 
 Use `auditMIDServers(false, false);` to hide usernames in detailed mode. The script still compares them and logs record IDs and server names.
 
@@ -5065,7 +5074,7 @@ function auditMIDServers(summaryOnly,
 
 Summary mode (`summaryOnly=true`) omits individual rows. Both modes count servers with usernames and distinct role holders identified. A `GAP` can indicate a missing username, an unavailable account or setting, or configured names the script could not match. Check the relevant server and user records.
 
-With all records and settings available, the ten servers and ten role holders in the example above produce `End: Finished, details=20, gaps=0`. The shared username and the eight role holders with no visible match warrant review. Neither result increases the gap count.
+With all records and settings available, the ten servers and ten role holders in the example above produce `End: Finished, details=20, gaps=0`. The totals would be the same if each server used a different account. Use detailed mode to spot shared accounts and unmatched role holders. Neither increases the gap count.
 
 **Interpreting the results.** *No visible match* means a role holder lacks a matching server. *Unresolved username* means a configured name lacks a visible role holder. If any names are unresolved, one `GAP` message gives their total. Each detail row for an unresolved name gives the server count and, for a single server, its `sys_id`. For shared names, check the server rows. Hidden names can make equal counts indistinguishable. Verify spelling, case, visibility and the authenticated user's effective roles.
 
@@ -5187,7 +5196,8 @@ function auditDevelopmentAccountChanges(summaryOnly,
       try {
         var rec = cls && gs.tableExists(cls) ? new GlideRecord(cls) :
           null;
-        if (rec && rec.get(id)) {
+        if (rec && rec.get('sys_id', id) &&
+            rec.getUniqueValue() === id) {
           if (cls === 'sys_script_include' && rec.getValue(
             'client_callable') === '1')
             flags.push('client_callable: enabled');
@@ -5229,17 +5239,21 @@ function auditDevelopmentAccountChanges(summaryOnly,
 
 **Output and execution.** In detailed mode (`summaryOnly=false`), the script writes one message to the system log for each selected application file. It gives the file's `sys_id`, display value, class, last updater, update time and inspection status. It also lists the number of non-empty source fields examined and any matching fields and patterns. Summary mode (`summaryOnly=true`) omits these individual messages.
 
-In either mode, the script performs an additional database lookup for each file whose table is available. For example, it retrieves a Client Script from `sys_script_client` and checks its *Script* field. For Script Includes, it also flags records where *Client callable* is selected, independently of any patterns found in the source text. Start with a shorter review period if the account made frequent deployments.
+In either mode, the script performs an additional database lookup for each file whose table is available. It checks that the returned `sys_id` matches the selected file. A missing record or a mismatch puts the file in the *Coverage check needed* group. <a href="#ref-220">[220]</a>
+
+For example, the script retrieves a Client Script from `sys_script_client` and checks its *Script* field. For Script Includes, it also flags records where *Client callable* is selected, independently of any patterns found in the source text. Start with a shorter review period if the account made frequent deployments.
 
 Both modes report the total number of files selected and divide them into three groups.
 
-- *Source examined* counts files where the script read at least one non-empty source field without encountering a read error.
+- *Source examined* counts files where the script read at least one non-empty field listed in `codeFields` without encountering a read error.
 - *No listed source fields* counts files whose tables have none of the fields in `codeFields`.
 - *Coverage check needed* counts files where the script could not retrieve the record, encountered a read error or found no text in the listed fields. A read error puts the file in this group even if the script had already examined some fields.
 
 Of the forty files in the opening example, suppose the script examined the source of twenty-five, found ten with none of the listed fields and could not fully examine five. Those five files account for a single gap. In either mode the final message begins `End: Review gaps, details=40, gaps=1`.
 
 **Interpreting the results.** A coverage check means finding out why the script could not complete its review of a file. One `GAP` message gives the combined count for the third group if it contains any files. Use detailed mode to identify them. Check whether the record is still available, whether you can read it and which fields hold its source. Files in the second group do not trigger a gap. A run can therefore finish with zero gaps even if the script examined no source text.
+
+A file can count as *Source examined* even when the field that changed was never read. For example, the script can read a UI Action’s *Script* and miss a change to its *Condition*. Compare the fields that changed with those listed in `codeFields`. Review UI Action conditions and dictionary calculations separately. C.5 identifies calculation definitions but does not examine their change history. <a href="#ref-313">[313]</a> <a href="#ref-237">[237]</a> <a href="#ref-350">[350]</a>
 
 The log identifies matching patterns without reproducing the source text. A match alone does not establish a security issue. Read the surrounding code to see whether the operation is appropriate and the necessary authorisation checks are in place. Consider whether automation, stored data, scheduled jobs or integrations can reach the code indirectly.
 
@@ -5337,7 +5351,7 @@ The script selects only application files whose most recent update was made duri
 
 **IP** (*Internet Protocol*): An IP address is a device's network address; inbound IP access control restricts where the instance can be reached from.
 
-**IPKI** (*Instance PKI*): ServiceNow's instance public key infrastructure. The instance issues a certificate to the MID Server. The MID Server signs a JWT with the associated private key, and the instance identifies the acting user from the token's `sub` claim. <a href="#ref-372">[372]</a>
+**IPKI** (*Instance PKI*): ServiceNow's instance public key infrastructure. The instance issues a certificate to the MID Server. The MID Server signs a JWT with the associated private key, and the instance identifies the acting user from the token's `sub` claim. <a href="#ref-372">[372]</a> <a href="#ref-378">[378]</a>
 
 **IRM**: integrated risk management.
 
@@ -5571,13 +5585,13 @@ The script selects only application files whose most recent update was made duri
 
 **Self-preference bias**: An AI evaluator may score its own output more highly than equally good work from others. A second reviewer can still miss the same error. <a href="#ref-87">[87]</a>
 
-**Session token (`g_ck`)**: The per-session token that classic ServiceNow pages give their own scripts; sent in the `X-UserToken` header, it lets a script call the instance's REST APIs as the signed-in user.
+**Session token (`g_ck`)**: An anti-CSRF token associated with the current browser session. Classic ServiceNow pages can send it in the `X-UserToken` header for request validation. The authenticated session establishes the user’s identity. Access controls determine which operations the user may perform. <a href="#ref-234">[234]</a> <a href="#ref-235">[235]</a>
 
 **Side door**: A local login route (such as `login.do` or `side_door.do`) alongside SSO. Whether an active account can use it depends on local authentication and recovery policy. <a href="#ref-46">[46]</a>
 
 **Simple List / Unordered List**: Service Portal widgets that display record data. Both were public by default at the time of the 2023 disclosures. Check the settings and data access on your instance. <a href="#ref-116">[116]</a> <a href="#ref-119">[119]</a> <a href="#ref-122">[122]</a>
 
-**Special administrative roles**: Narrow admin roles ServiceNow provides, such as `business_rule_admin`, `script_include_admin`, `client_script_admin` and `ui_action_admin`, so that a task does not need full `admin`. Several of them let the holder write code.
+**Special administrative roles**: Narrow admin roles ServiceNow provides, such as `business_rule_admin`, `script_include_admin`, `client_script_admin` and `ui_action_admin`, so that a task does not need full `admin`. Some allow users to maintain records containing code. To edit a governed script field, the user must pass the applicable table and field ACLs and hold the required scripting permission. <a href="#ref-351">[351]</a>
 
 **Supervised execution**: A tool setting under which a person must confirm before an AI agent runs the tool.
 
@@ -6723,6 +6737,15 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 **<span id="ref-375">[375]</span>** ServiceNow documentation: *Application files*.  
 <https://www.servicenow.com/docs/r/application-development/c_ApplicationFiles.html>
 
+**<span id="ref-376">[376]</span>** ServiceNow documentation: *System roles*.  
+<https://www.servicenow.com/docs/r/platform-administration/user-administration/base-system-roles.html>
+
+**<span id="ref-377">[377]</span>** ServiceNow documentation: *Incident templates and record producers*.  
+<https://www.servicenow.com/docs/r/it-service-management/incident-management/incident-templates-record-producers.html>
+
+**<span id="ref-378">[378]</span>** ServiceNow documentation: *MID Server IPKI reference*.  
+<https://www.servicenow.com/docs/r/servicenow-platform/mid-server/mid-server-ipki-reference.html>
+
 **Further reading by topic**
 
 - ServiceNow documentation and Support on Service Portal client APIs, historical client-side GlideRecord behaviour and ACL debugging. <a href="#ref-308">[308]</a> <a href="#ref-309">[309]</a> <a href="#ref-310">[310]</a>
@@ -6785,7 +6808,7 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 
 **MID Servers and the ECC Queue**
 
-- ServiceNow documentation: "MID Server ECC Queue" (including its security considerations: no full JavaScript sandbox, credential access protection in audit mode, the ECC firewall in `boot-config.yaml`, code signing, containerisation and OS controls, HTTP-probe SSRF and WMI guidance), preparing network connections for MID Servers, creating the MID Server user and the `mid_server` role, the differences between basic authentication, mutual TLS and IPKI, MID Server certificate check policies, and operating-system security for `config.xml`. <a href="#ref-95">[95]</a> <a href="#ref-96">[96]</a> <a href="#ref-97">[97]</a> <a href="#ref-98">[98]</a> <a href="#ref-99">[99]</a> <a href="#ref-100">[100]</a> <a href="#ref-224">[224]</a> <a href="#ref-371">[371]</a> <a href="#ref-372">[372]</a>
+- ServiceNow documentation: "MID Server ECC Queue" (including its security considerations: no full JavaScript sandbox, credential access protection in audit mode, the ECC firewall in `boot-config.yaml`, code signing, containerisation and OS controls, HTTP-probe SSRF and WMI guidance), preparing network connections for MID Servers, creating the MID Server user and the `mid_server` role, the differences between basic authentication, mutual TLS and IPKI, MID Server certificate check policies, and operating-system security for `config.xml`. <a href="#ref-95">[95]</a> <a href="#ref-96">[96]</a> <a href="#ref-97">[97]</a> <a href="#ref-98">[98]</a> <a href="#ref-99">[99]</a> <a href="#ref-100">[100]</a> <a href="#ref-224">[224]</a> <a href="#ref-371">[371]</a> <a href="#ref-372">[372]</a> <a href="#ref-378">[378]</a>
 - ServiceNow documentation on MID Server extensions: the [SNMP trap collector and SNMP trap listener](https://www.servicenow.com/docs/r/it-operations-management/event-management/t_EMSNMPTrapEvent.html) (SNMPv1, v2c and v3 with USM), the MID Web Server and its secure configuration and authentication types, the MID WebService Event Collector, the EIF listener, and Health Log Analytics data inputs; MID Server Script Includes, script files and synchronised files. <a href="#ref-101">[101]</a> <a href="#ref-102">[102]</a> <a href="#ref-103">[103]</a> <a href="#ref-104">[104]</a> <a href="#ref-105">[105]</a> <a href="#ref-106">[106]</a> <a href="#ref-107">[107]</a> <a href="#ref-108">[108]</a> <a href="#ref-109">[109]</a> <a href="#ref-110">[110]</a> <a href="#ref-111">[111]</a> <a href="#ref-207">[207]</a> <a href="#ref-208">[208]</a>
 - ServiceNow Security Center guidance "Configure unique MID Server users". <a href="#ref-112">[112]</a>
 - Assetnote research on chained ServiceNow vulnerabilities, noting that administrator access on an instance leads to command execution on the MID Server. <a href="#ref-113">[113]</a>
@@ -6837,7 +6860,7 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 
 - ServiceNow documentation: [Flow roles](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/flow-roles.html), [Create a flow with roles](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/create-flow-roles.html), [Create a flow](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/create-flow.html), [Build subflows](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/subflows.html), [Workflow Studio](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/workflow-studio.html), [Architecture overview](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/flow-designer-arch-overview.html) and [Flow execution details](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/flow-execution-details.html), [FlowAPI](https://www.servicenow.com/docs/r/api-reference/server-api-reference/ScriptableFlowAPI.html), [ScriptableFlowRunner](https://www.servicenow.com/docs/r/api-reference/server-api-reference/ScriptableFlowRunnerScopedAPI.html), [User access to Workflow Studio flows](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/user-access-flow-designer.html), [Inline scripts](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/inline-scripts.html) and [Script step](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/javascript-step-action-designer.html). <a href="#ref-147">[147]</a> <a href="#ref-148">[148]</a> <a href="#ref-149">[149]</a> <a href="#ref-150">[150]</a> <a href="#ref-151">[151]</a> <a href="#ref-152">[152]</a> <a href="#ref-153">[153]</a> <a href="#ref-154">[154]</a> <a href="#ref-155">[155]</a> <a href="#ref-05">[5]</a> <a href="#ref-06">[6]</a> <a href="#ref-07">[7]</a>  <a href="#ref-226">[226]</a> <a href="#ref-227">[227]</a>
 - ServiceNow documentation: [Add and configure data resources to a page](https://www.servicenow.com/docs/r/application-development/ui-builder/add-data-resources.html), UI Builder security permissions, experiences and data broker access controls. Confirm the applicable execution ACL in the target release. <a href="#ref-156">[156]</a> <a href="#ref-157">[157]</a> <a href="#ref-29">[29]</a> <a href="#ref-228">[228]</a>
-- ServiceNow documentation: [Visibility domains and Contains domains](https://www.servicenow.com/docs/r/platform-security/c_DomainVisibility.html), [Domain separation hierarchies](https://www.servicenow.com/docs/r/platform-security/bp-domain-sep-hierarchies.html) the guidance on segregating and securing data, and the ServiceNow Developers course Developing Domain-Separated Applications (supplementary reading; direct retrieval restricted). <a href="#ref-158">[158]</a> <a href="#ref-159">[159]</a> <a href="#ref-160">[160]</a> <a href="#ref-232">[232]</a>
+- ServiceNow documentation: [Visibility domains and Contains domains](https://www.servicenow.com/docs/r/platform-security/c_DomainVisibility.html), [Domain separation hierarchies](https://www.servicenow.com/docs/r/platform-security/bp-domain-sep-hierarchies.html), the guidance on segregating and securing data, and the ServiceNow Developers course Developing Domain-Separated Applications (supplementary reading; direct retrieval restricted). <a href="#ref-158">[158]</a> <a href="#ref-159">[159]</a> <a href="#ref-160">[160]</a> <a href="#ref-232">[232]</a>
 - ServiceNow documentation: [Granular Delegation](https://www.servicenow.com/docs/r/employee-service-management/granular-delegation/granular-delegation.html), [Reference qualifiers](https://www.servicenow.com/docs/r/platform-administration/c_ReferenceQualifiers.html), [Service Catalog user criteria](https://www.servicenow.com/docs/r/servicenow-platform/service-catalog/t_CreateAUserCriteriaRecord.html), [Apply user criteria to items and categories](https://www.servicenow.com/docs/r/servicenow-platform/service-catalog/t_AppUserCritItemsCat.html) and [Requested for](https://www.servicenow.com/docs/r/servicenow-platform/service-catalog/requested-for.html). <a href="#ref-161">[161]</a> <a href="#ref-162">[162]</a> <a href="#ref-163">[163]</a> <a href="#ref-164">[164]</a> <a href="#ref-165">[165]</a> <a href="#ref-236">[236]</a> <a href="#ref-237">[237]</a>
 
 **Integration boundaries and configuration integrity**

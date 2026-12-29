@@ -124,7 +124,8 @@ function auditDevelopmentAccountChanges(summaryOnly,
       try {
         var rec = cls && gs.tableExists(cls) ? new GlideRecord(cls) :
           null;
-        if (rec && rec.get(id)) {
+        if (rec && rec.get('sys_id', id) &&
+            rec.getUniqueValue() === id) {
           if (cls === 'sys_script_include' && rec.getValue(
             'client_callable') === '1')
             flags.push('client_callable: enabled');
