@@ -1,13 +1,15 @@
 /**
  * Reviews application files last updated by the selected accounts during a rolling
  * UTC period. Examines the current source and reports coverage separately from
- * matches. Version history is needed to attribute a change.
+ * matches.
  *
  * The request parameter check covers getParameter() but not the
  * RP.getParameterValue() example in Chapter 5. No match does not rule out
- * request parameters. The two reads check file identity, not revision identity.
- * If the file changes during the review, repeat the check and compare versions
- * before attributing changes to an account.
+ * request parameters.
+ * The log gives the updater and time from the first read. The source examined
+ * on the second read may be newer. The script does not compare revisions.
+ * If changes were possible during the scan, repeat it while changes are paused.
+ * Check version history and deployment records before attributing a change.
  *
  * Omit an argument or pass null, undefined or a blank string to keep its default. An
  * empty array also restores the default list. Use an array for multiple values.

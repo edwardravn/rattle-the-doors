@@ -297,6 +297,8 @@ A test that no one detects is only half a test. For each door, note whether the 
 
 **State what the evidence establishes.** A configuration record tells you how something is configured. An observed result tells you what happened under the conditions tested. Where the conclusion depends on identity, execution context, timing or policy, establish those facts before recording a finding.
 
+**Distinguish configuration, enforcement and evidence.** A setting may be enabled while exceptions remain in effect. A control may issue a warning without preventing an operation. A log may show that an operation took place without recording everything it involved. Record what the control actually did and what the evidence leaves uncertain.
+
 ### Separation of duties, even in testing
 
 The person who builds a control should not be its only tester, and testers should not quietly implement fixes in production. Keep the roles honest: test, record, hand the finding to the owner, retest after the fix. That is separation of duties (SoD) applied to the review itself, and auditors like to see it.
@@ -1274,14 +1276,14 @@ Web APIs provide access to data independently of the form, UI Policies and Clien
 - **The Table API** (`/api/now/table/<table>`): a generic endpoint for eligible tables, subject to authentication, API access policies, table web-service settings, ACLs and other applicable platform controls. It is not limited to fields on a form. <a href="#ref-137">[137]</a>
 - **Scripted REST APIs** (`sys_ws_definition`), with individual resources (`sys_ws_operation`): endpoints you write, with their own scripts. Powerful, and easy to misconfigure.
 
-Because the APIs bypass the form, they are the honest test of what a user can actually reach. If a field is "hidden" on the form but the Table API returns it, the field is exposed. The API is also where an attacker with any credentials starts: enumerate tables, find weak ACLs, read.
+Because the APIs bypass the form, they are the honest test of what a user can actually reach. If a field is "hidden" on the form but the Table API returns it, the field is exposed. Valid credentials alone do not guarantee access to the Table API. A REST API access policy can restrict the authentication method or the network location from which the request is made. <a href="#ref-176">[176]</a>
 
 ### The Table API: enumeration and over-exposure
 
 The Table API's broad functionality also creates a security concern:
 
 - **It exposes whole records.** Fields the caller may read can come back, including sensitive custom fields with permissive effective field ACLs (Chapter 7).
-- **It is enumerable.** With any low-privilege credentials, a caller can request table after table (`sys_user`, `sys_user_group`, custom tables, `sys_properties` and so on) to find ones with weak or missing ACLs.
+- **It is enumerable.** A low-privilege caller permitted to use the Table API can request table after table (`sys_user`, `sys_user_group`, custom tables, `sys_properties` and so on) and may have more access than intended where ACLs are weak or missing.
 - **It bypasses client-side form controls, not server controls.** Record and field ACLs, API access policies, Machine Identity Access Controls where applicable, table web-service settings, security data filters and relevant Business Rules and data policies can affect the outcome. <a href="#ref-137">[137]</a> <a href="#ref-22">[22]</a> <a href="#ref-176">[176]</a>
 
 The defence is the ACLs (Chapters 6 to 8), plus turning off **web service access** on tables no integration needs (a table-level setting), so the Table API cannot reach them even if an ACL is weak. For long-lived integrations, prefer a purpose-built Scripted REST facade over the Table API (see *Designing Within the Walls*, Chapter 7). <a href="#ref-183">[183]</a>
@@ -1383,7 +1385,7 @@ These settings alone cannot tell you whether a caller can use the resource. Revi
 ::: {.security}
 **The security lens**
 
-- **Enumeration is the first move.** An attacker with any credentials sweeps the Table API for weak ACLs. Do it first, with a test account, and fix what you find.
+- **Enumeration can expose excessive access.** First establish that the intended client and test account can use the Table API. Check whether the table permits web service access before attributing a refusal to a record or field ACL. <a href="#ref-176">[176]</a> <a href="#ref-183">[183]</a>
 - **Turn off what you don't use.** Web service access on tables, and resources left public, are free attack surface.
 - **Integration users are lateral movement.** One identity per system, least privilege, rotated secrets, IP-restricted.
 - **Physical angle.** Facade APIs that physical systems call (badge provisioning, visitor feeds) are part of the building perimeter; restrict them by network and certificate, not just a password.
@@ -1549,7 +1551,9 @@ The user identity setting is, as *Trust, but Verify* puts it, the single most im
 - **Dynamic user** (the default): the agent uses the invoking user's identity for that execution context. Role masking can narrow it; downstream flows, tools, connectors, credentials and system-triggered execution may use different privileges, so verify each path.
 - **AI user**: a dedicated user record with fixed roles, independent of who asked. It lets a low-privilege person cause actions with the AI user's privileges, so it needs a documented reason. <a href="#ref-71">[71]</a>
 
-**Role masking** narrows a dynamic-user agent further. ServiceNow describes the result as running with roles limited to the intersection of the invoking user's roles and the approved roles list, applied at the workflow, agent and tool levels. In recent documented releases of the AI Agents application, role masking is enabled by default; confirm the AI Agents application version and the effective `identity.agent.role_masking.enabled` setting. It does not apply to AI users, which is one more reason to prefer dynamic users. Review the ACLs on downstream tools even if they are not currently invoked; a flow with configured roles can execute using those roles rather than the agent role mask. <a href="#ref-72">[72]</a> <a href="#ref-73">[73]</a>
+**Role masking** can narrow a dynamic-user agent further. ServiceNow describes the result as running with roles limited to the intersection of the invoking user's roles and the approved roles list, applied at the workflow, agent and tool levels. In recent documented releases of the AI Agents application, role masking is enabled by default. Confirm the AI Agents application version and the effective `identity.agent.role_masking.enabled` setting. Role masking does not apply to AI users, which is one more reason to prefer dynamic users. Review the ACLs on downstream tools even if they are not currently invoked; a flow with configured roles can execute using those roles rather than the agent role mask. <a href="#ref-72">[72]</a> <a href="#ref-73">[73]</a>
+
+Check the *Approved roles* for each agent and agentic workflow that runs as a dynamic user. In *Agent Access Role Configurations* (`sys_agent_access_role_configuration`), filter for records with *Allow all roles* selected. This exception removes the role restriction for that component even when role masking is enabled globally. It gives the component no additional roles beyond those of its invoking user. Review each exception with the owner. <a href="#ref-70">[70]</a> <a href="#ref-72">[72]</a>
 
 Common findings include AI users holding `admin`, `security_admin` or broad application admin roles "to stop the permission errors"; AI users that can sign in to the interface; and dynamic-user agents whose mask is so broad it masks nothing. Add every AI user to the role-tree walk in Chapter 13.
 
@@ -1580,7 +1584,8 @@ Every field an agent reads is a possible instruction channel. The risk is highes
 Three checks:
 
 - **Map what each agent reads,** and mark the free-text fields that outsiders or low-privilege users can write. An agent that reads them and can also write is the top of your risk list. <a href="#ref-210">[210]</a>
-- **Check AI Guardian** (formerly Now Assist Guardian). It detects prompt injection, offensive content and sensitive topics, and either logs or blocks. *Trust, but Verify* notes that prompt-injection detection is probabilistic. ServiceNow's AI Guardian FAQ explains that prompt-injection detection is on by default for most built-in skills, with blocking and logging as the default skill-level action; ServiceNow Otto for Platform and custom skills are exceptions that need manual configuration. Make sure it blocks where it should, and send detections to the SOC. <a href="#ref-75">[75]</a> <a href="#ref-217">[217]</a>
+- **Check AI Guardian** (formerly Now Assist Guardian). Depending on the configuration, it can log a detection or block the response and log the detection. *Trust, but Verify* notes that prompt-injection detection is probabilistic. ServiceNow's AI Guardian FAQ explains that prompt-injection detection is on by default for most built-in skills, with blocking and logging as the default action at skill level. For ServiceNow Otto for Platform skills and custom skills, configure prompt-injection detection manually. Check that the intended action takes place and that detections reach the SOC. <a href="#ref-75">[75]</a> <a href="#ref-217">[217]</a>
+- **Check where the conversation goes.** A sensitive-topic filter can redirect a supported Virtual Agent conversation to the *Sensitivity Detection: Fallback* topic. For example, the user may be offered a live agent or the option to open an HR case. If redirection is the intended outcome, check where the user actually lands. <a href="#ref-386">[386]</a>
 - **Remember that retrieval follows identity.** What an agent can find in knowledge or records depends on whom it runs as. An AI user with broad read access can surface records the asker could never open (Chapters 6 to 8 apply in full).
 
 Email-populated cases are worth singling out. The same customer message may be read by a person as HTML (Chapter 17) and by an agent as language. These are different trust boundaries. A correctly encoded field can still manipulate an agent that reads it, and a harmless-looking summary can carry untrusted instructions forward into a second agent or a later workflow. Treat summaries, quoted correspondence, attachments and fetched content as untrusted data too; do not regard an instruction as authorised simply because it appears in an internal record, a generated summary or a trusted tool's output. OWASP identifies malicious email and excessive agent authority as a practical combination. <a href="#ref-263">[263]</a>
@@ -1595,7 +1600,13 @@ For an agent that processes customer service cases, limit the records and fields
 
 ### Door 7: logs, transcripts and limits
 
-Agent execution records (such as `sn_aia_execution_plan`, `sn_aia_execution_task`, `sn_aia_tools_execution` and conversation messages in `sn_aia_message`) and the generative AI usage logs record what users typed and what agents fetched. They are both telemetry and sensitive data: decide who can read them (the AI Agents viewer role, among others), how long they are kept, and which events go to the SOC. Execution caps, rate limits and alerts on unusual volume keep a loop, a flood or a deliberate cost attack from running unchecked. *Trust, but Verify* includes a detection helper that reports who runs agents, and when. <a href="#ref-80">[80]</a>
+The *Gen AI Usage Log* (`sys_gen_ai_usage_log`) tells you who used a feature and how many assists it consumed. For the captured prompt and response, look in the *Generative AI Log* (`sys_generative_ai_log`). The final prompt sent to the model may differ considerably from what the user typed. <a href="#ref-385">[385]</a>
+
+To establish what the agent read or changed, compare the conversation messages (`sn_aia_message`), execution plans (`sn_aia_execution_plan`), tasks (`sn_aia_execution_task`) and tool executions (`sn_aia_tools_execution`) with the relevant source records. Neither log alone gives you that history. <a href="#ref-80">[80]</a>
+
+These records can contain sensitive data. Check who can read each source, including what an *AI Agent Viewer* can see, how long the records are kept and which events reach the SOC. For Brazil, ServiceNow documents 180 days for the *Generative AI Log* and 13 months for *Tools Executions*. Check retention for the other tables separately. <a href="#ref-80">[80]</a> <a href="#ref-385">[385]</a>
+
+A warning alone does not stop a runaway trigger. ServiceNow lists `warn_only` as the default for `kill_switch.mode` in Brazil. Its Zurich documentation explains that `enforce` can deactivate a trigger after repeated breaches. Check the effective mode on your release. Review execution caps, rate limits and alerts for unusual volume to limit the cost of a loop, a flood or deliberate misuse. *Trust, but Verify* includes a detection helper that reports who runs agents and when. <a href="#ref-80">[80]</a> <a href="#ref-387">[387]</a>
 
 ### Example: the visitor note that issued a badge
 
@@ -1612,7 +1623,7 @@ Run these in a clone with test agents, test records and test accounts, as Chapte
 **Follow one agent through to its tools.** In *AI Agent Studio*, make a short record for each agent. Include the following details.
 
 - **Invocation.** Who can start the agent directly or through a workflow? Which individual or fallback ACLs and assigned component ACLs apply? Which teams can discover it? Check automated triggers as well as conversations.
-- **Identity.** Whose permissions apply at run time? Check the role mask for a dynamic user and the assigned roles of a dedicated AI user.
+- **Identity.** Whose permissions apply at run time? For a dynamic user, check the approved roles and any *Allow all roles* exception on both the agent and the workflow. For a dedicated AI user, check the assigned roles.
 - **Tools.** List the tools actually assigned to this agent, their permissions and any scripts they run. Which actions require approval? Check whether a workflow can override supervision, including the effective value of `sn_aia.enable_usecase_tool_execution_mode_override`.
 - **Ownership.** Who can change the agent, its tools or the workflow that calls it? Compare the names with the people authorised to make those changes. <a href="#ref-71">[71]</a> <a href="#ref-72">[72]</a> <a href="#ref-74">[74]</a> <a href="#ref-80">[80]</a>
 
@@ -1625,7 +1636,7 @@ In *AI Agent Studio > Testing*, select *Start manual test* and *Test access*. Ch
 5. **Check the build roles:** who holds `sn_aia.admin`, `action_designer`, `sn_nowassist_admin` and the personal, group and global template roles, which agent tools and action steps carry scripts, and which templates and quick actions carry `javascript:` values. Compare distinct active accounts for each role using [Appendix C.4](#audit-c4).
 6. **Check the channels and patches:** how each chat provider authenticates and links outside accounts, and whether the AI Store applications are at fixed versions. Review configuration and versions; do not attempt an impersonation.
 7. **Check what leaves and enters:** model provider and data privacy settings per skill, MCP server tools and their identities, approved MCP servers in the AI Gateway.
-8. **Check logs and limits:** who can read agent logs and transcripts, whether AI Guardian detections and unusual agent volumes alert, and whether execution caps are set.
+8. **Check logs and limits.** Who can read the logs and transcripts, and how long is each kept? Do AI Guardian detections and unusual volumes raise alerts? Check the execution caps and whether a runaway trigger raises a warning or can also be deactivated.
 
 Record the tool that actually ran, the identity it used and the outcome. A list of all scripted tools on the instance cannot tell you which one the agent called.
 
@@ -1650,7 +1661,7 @@ Build this inventory by hand in *AI Agent Studio*. Check the tool types, workflo
 
 "I treat each agent as a call surface and check the controls that don't depend on the model. I check who can invoke it, including fallback rules and the ACLs of assigned tools. I favour specific roles and channels that prove identity, which is the lesson of BodySnatcher. I check whose identity the agent uses at run time. I expect a dynamic user with role masking by default, and I ask why an AI user needs each of its roles. Then I check which tools the agent can use. I want narrowly defined tools, supervised writes and the autonomous override property off. To reduce the risk of second-order prompt injection, I keep agents with different privileges in separate teams and switch off discoverability where it isn't needed.
 
-"I also check who can build agents and tools, since script tools, Flow Designer script steps, quick actions and template values are all code. I check what each agent reads, whether AI Guardian is set to block threats for custom skills, what data goes to the model, which outside tools are approved and who can read the transcripts.
+"I also check who can build agents and tools, since script tools, Flow Designer script steps, quick actions and template values are all code. I check what each agent reads, whether AI Guardian is configured to block prompt injection for custom skills, what data goes to the model, which outside tools are approved and who can read the transcripts.
 
 "I prove each one in a clone with harmless markers, for example planting an instruction in a portal request and seeing whether a more privileged user's agent acts on it."
 :::
@@ -2799,7 +2810,9 @@ Read the domain tree from the top down and from its leaves back up. Two sibling 
 
 A record's `sys_domain` affects its visibility. Incorrect assignment can give an audience access to a record meant for another customer, or hide it from the rightful owner. Review creation, imports, integrations, references and company-based assignment rules. Inspect defaults, unassigned records and code that moves records between domains. Verify that only authorised functions can change the domain or the business attribute from which it is derived. A caller-provided company field is not proof of the caller's customer identity. <a href="#ref-159">[159]</a>
 
-Review every application that supports the business process: references and display values, related records, attachments, CMDB relationships, exports, scheduled reports, flows, and inbound and outbound integrations. A service account may legitimately operate across domains; that does not authorise it to send records for the wrong customer. Establish its effective domain context and explicitly constrain the customers and operations it serves. <a href="#ref-162">[162]</a>
+Review every application that supports the business process. Check reference fields and display values, remembering that reference qualifiers filter the choices presented to the user. <a href="#ref-162">[162]</a> Include related records, attachments, CMDB relationships, exports, scheduled reports, flows and inbound and outbound integrations in the review.
+
+A service account may legitimately operate across domains. Establish its effective domain context and the data it can access through web services. <a href="#ref-232">[232]</a> <a href="#ref-388">[388]</a> That access does not authorise it to send one customer's records to another. I recommend restricting each integration to the customers and operations it serves and checking that the destination is authorised to receive that customer's data.
 
 ### Example: the shared printer maintenance queue
 
@@ -3286,7 +3299,7 @@ Put the scan and permission-focused tests into the delivery pipeline as gates (s
 - Fix client-callable Script Includes and REST resources (GlideRecordSecure, validation, ACLs; require REST authentication unless public access is explicitly intended and authorised).
 - Secure GraphQL: effective resolver authorisation (normally GlideRecordSecure or explicit permission checks), GraphQL ACLs, introspection off, narrow schemas.
 - Remediate unsafe global and sandbox-callable helpers and legacy AJAXGlideRecord and Service Portal GlideRecord dependencies, then test the secure property values and guarded-script compatibility in a sub-production environment before production adoption.
-- Secure AI agents: specific-role invocation ACLs, dynamic users with role masks, narrow and supervised write tools, separate non-discoverable teams by privilege, AI Guardian blocking for custom skills, patched AI Store applications.
+- Secure AI agents: specific-role invocation ACLs, dynamic users with role masks, narrow and supervised write tools, separate non-discoverable teams by privilege, AI Guardian prompt-injection blocking for custom skills, patched AI Store applications.
 - Unmark unnecessary public widgets and pages; fix guest-readable sensitive data.
 - Add `ui_page` ACLs to custom UI Pages, remove `no_escape` and `NOESC` from user-supplied values, and confirm both Jelly escaping properties are on.
 - Move role grants to groups; reduce everyday `admin`; confirm `security_admin` elevation and alerting.
@@ -3702,7 +3715,7 @@ Use the appropriate documented syntax for the client implementation. For the cla
 
 ### 4. Reading through the Table API (no form involved)
 
-<a id="table-test"></a>From a same-origin authenticated classic UI page with a valid session token, use `fetch()`. In a different client use its supported authentication method. For guest testing, use a separate unauthenticated session and no user token. Do not share token values.
+<a id="table-test"></a>Both this example and the GraphQL example in B.5 assume a signed-in browser session. Use `fetch()` from a classic UI page on the same origin with a valid session token. In a different client use its supported authentication method. An authorised guest comparison is a separate test. Confirm the effective identity and verify that the request carried neither a signed-in session nor a user token. Do not share token values. <a href="#ref-234">[234]</a>
 
 ```javascript
 // What can this low-privilege test account read?
@@ -3725,7 +3738,7 @@ For this test and the GraphQL test below, check the HTTP status, `Content-Type` 
 
 ### 5. Posting a GraphQL query by hand
 
-From the console of an authenticated page, post to the single GraphQL endpoint. Replace the query with one for a schema on your instance. Test as a low-privilege account, and (separately) as guest if the endpoint is reachable unauthenticated.
+From the console of an authenticated page, post to the single GraphQL endpoint. Replace the query with one for a schema on your instance. Use a low-privilege account. If guest access is in scope, follow the separate guidance in B.4.
 
 ```javascript
 // Send the GraphQL query using the current session.
@@ -3759,7 +3772,7 @@ Check the response for GraphQL errors even if the HTTP status is 200. Vary argum
 
 <a id="probe-b7"></a>[Chapter 17](#probe-ch17) · `probeScriptFieldAccess()`
 
-**Who can read and change the code?** In a clone, have an administrator create a dedicated inactive UI Action called "Rattle test" with the script `// Rattle test record` and the condition `false`. Enter its `sys_id` in `TEST_ID`. Run the read test first with an authorised account and confirm that it returns the marker. Then repeat it as the restricted user. Part 1 reads only the fixture. Part 2 is an optional write test on that same record.
+**Who can read and change the code?** In a clone, have an administrator create a dedicated inactive UI Action called "Rattle test" with the script `// Rattle test record` and the condition `false`. Copy the record's exact lowercase `sys_id` into `TEST_ID`. Run the read test first with an authorised account and confirm that it returns the marker. Then repeat it as the restricted user. Part 1 reads only the fixture. Part 2 is an optional write test on that same record.
 
 **Security notes on this code.** The script sends the session token only to the instance API, prints neither the token nor code, and attempts a write only if `WRITE_TEST` is enabled and the initial read returns HTTP 200 with the expected `sys_id`, name, inactive status and original script. It does not check the condition. Ask an administrator to confirm that the condition is `false` before the test and to check and restore the fixture independently afterwards, even if the request fails or its outcome is uncertain. Use a dedicated, isolated test update set; do not deploy it or delete individual customer update entries to erase the trace. Customer updates represent customised objects rather than a chronological record of every edit. Preserve evidence and remove test configuration through supported cleanup. The trace doubles as a detection test: did an unauthorised attempted edit or a permitted fixture change trigger the expected monitoring? Read the script before pasting it. To test a condition or other code table, adapt the fixture checks and expected content accordingly. <a href="#ref-311">[311]</a> <a href="#ref-312">[312]</a>
 
@@ -3769,8 +3782,12 @@ async function probeScriptFieldAccess() {
     const TEST_ID = ''; // sys_id of the inactive test UI Action
     const WRITE_TEST = false;
     const original = '// Rattle test record';
-    if (!/^[0-9a-f]{32}$/i.test(TEST_ID) || !window.g_ck) {
-        console.warn('Supply test sys_id and use a classic session.');
+    if (!/^[0-9a-f]{32}$/.test(TEST_ID)) {
+        console.warn('Use the exact lowercase sys_id (32 hexadecimal digits).');
+        return;
+    }
+    if (!window.g_ck) {
+        console.warn('A classic UI session token is required.');
         return;
     }
     const url = '/api/now/table/sys_ui_action/' + TEST_ID +
@@ -3836,6 +3853,7 @@ async function probeScriptFieldAccess() {
 What the results mean:
 
 - **Read refused or marker absent:** compare with the authorised positive control. If the fixture is not known to contain the marker, the test is inconclusive. An HTTP error alone does not establish which control caused it.
+- **No write attempted:** record the write test as *untested*. A refused read does not establish whether the user could have changed the record.
 - **Marker visible:** the user could read this synthetic script. Investigate whether that is intended.
 - **HTTP 403 or unchanged field:** the attempted change was not shown to persist. Confirm independently; identify the actual control rather than assuming a field ACL refused it.
 - **Marker persisted:** if the user should not be able to edit code, this is a finding. The inactive fixture proves write access, not execution. Trace the role, group or other control responsible (Chapter 13).
@@ -5271,9 +5289,9 @@ The request parameter check is selective too. It looks for `getParameter()` and 
 
 The log identifies matching patterns without reproducing the source text. A match alone does not establish a security issue. Read the surrounding code to see whether the operation is appropriate and the necessary authorisation checks are in place. Consider whether automation, stored data, scheduled jobs or integrations can reach the code indirectly.
 
-The script selects only application files whose most recent update was made during the review period by a user listed in the `accounts` parameter. The `sys_id` identifies the file. If someone saves the file between reads, the source may be newer than the reported update. Where reliable, compare *Updates*, *Updated by* and *Updated* for both reads. Repeat the check if they differ. Matching values alone cannot prove that both reads captured the same revision. <a href="#ref-384">[384]</a>
+The script selects files last updated during the review period by a user in `accounts`. The `sys_id` identifies the file. The log gives the updater and time from the first read. If someone saves the file before the second read, the source examined may be newer than the update reported. The script does not compare revisions. <a href="#ref-384">[384]</a>
 
-Compare the relevant file versions and check the deployment records before attributing a change. <a href="#ref-350">[350]</a> If a tool uses a developer's account, review the relevant application or update set with the developer, if possible. The `sys_metadata` search covers application files. <a href="#ref-375">[375]</a> Data changes and other configuration changes must be investigated separately.
+If a concurrent edit was possible, repeat the check while changes are paused. Check version history and deployment records before attributing a change. <a href="#ref-350">[350]</a> If a tool uses a developer's account, review the relevant application or update set with the developer, if possible. The `sys_metadata` search covers application files. <a href="#ref-375">[375]</a> Data changes and other configuration changes must be investigated separately.
 
 ## Glossary
 
@@ -5507,7 +5525,7 @@ Compare the relevant file versions and check the deployment records before attri
 
 **Account Recovery (ACR)**: The multi-provider SSO feature that limits local login to designated recovery administrators, with MFA, for use when SSO fails.
 
-**AI Guardian**: ServiceNow's guardrail (formerly Now Assist Guardian) that detects prompt injection, offensive content and sensitive topics, and logs or blocks; not on for custom skills by default.
+**AI Guardian**: ServiceNow's guardrail (formerly Now Assist Guardian) for prompt injection, offensive content and sensitive topics. It can log a detection or block the response and log the detection. Sensitive-topic filters can redirect supported Virtual Agent conversations to a fallback topic. Prompt-injection detection for custom skills requires manual configuration. <a href="#ref-217">[217]</a> <a href="#ref-386">[386]</a>
 
 **AI user**: A dedicated user record with fixed roles that an AI agent can run as, independent of who invoked it.
 
@@ -5591,7 +5609,7 @@ Compare the relevant file versions and check the deployment records before attri
 
 **Role containment**: A role that includes other roles (`sys_user_role_contains`), so that holding it grants them all. Following the roles contained in an everyday role can reveal unexpected privileges.
 
-**Role masking**: A setting that limits a dynamic-user AI agent to the intersection of the invoker's roles and an approved list.
+**Role masking**: A restriction that limits a component running as a dynamic user to roles on its approved list that the invoking user also holds. An agent or agentic workflow can have an *Allow all roles* exception. <a href="#ref-70">[70]</a> <a href="#ref-72">[72]</a>
 
 **Scripted REST API**: A REST service you define (`sys_ws_definition`), with individual resources (`sys_ws_operation`), scripts and API- or resource-level security settings, including *Requires authentication* and *Requires ACL authorization*.
 
@@ -6780,6 +6798,18 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 **<span id="ref-384">[384]</span>** ServiceNow documentation: *Global default fields*.  
 <https://www.servicenow.com/docs/r/platform-administration/table-administration-and-data-management/r_GlobalDefaultFields.html>
 
+**<span id="ref-385">[385]</span>** ServiceNow documentation: *Generative AI Controller tables*.  
+<https://www.servicenow.com/docs/r/intelligent-experiences/generative-ai-controller/generative-ai-controller-tables.html>
+
+**<span id="ref-386">[386]</span>** ServiceNow documentation: *AI Guardian*.  
+<https://www.servicenow.com/docs/r/intelligent-experiences/now-assist-guardian.html>
+
+**<span id="ref-387">[387]</span>** ServiceNow documentation: *Kill Switch in Now Assist AI Agents (Zurich)*.  
+<https://www.servicenow.com/docs/r/zurich/intelligent-experiences/aia-kill-switch.html>
+
+**<span id="ref-388">[388]</span>** ServiceNow documentation: *Understanding domain separation and web services*.  
+<https://www.servicenow.com/docs/r/api-reference/web-services/domain-separation-web-services.html>
+
 **Further reading by topic**
 
 - ServiceNow documentation and Support on Service Portal client APIs, historical client-side GlideRecord behaviour and ACL debugging. <a href="#ref-308">[308]</a> <a href="#ref-309">[309]</a> <a href="#ref-310">[310]</a>
@@ -6826,7 +6856,7 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 
 **AI agents and assistants**
 
-- ServiceNow documentation on AI agents and agentic workflows (invocation ACLs, dynamic users and AI users, role masking, supervised and autonomous tools, `sn_aia.enable_usecase_tool_execution_mode_override`, teams and discoverability), AI Guardian, Data Privacy for Now Assist, the MCP server and client, and the AI Gateway. <a href="#ref-70">[70]</a> <a href="#ref-71">[71]</a> <a href="#ref-72">[72]</a> <a href="#ref-73">[73]</a> <a href="#ref-74">[74]</a> <a href="#ref-75">[75]</a> <a href="#ref-76">[76]</a> <a href="#ref-77">[77]</a> <a href="#ref-78">[78]</a> <a href="#ref-79">[79]</a> <a href="#ref-80">[80]</a> <a href="#ref-210">[210]</a> <a href="#ref-217">[217]</a>
+- ServiceNow documentation on AI agents and agentic workflows (invocation ACLs, dynamic users and AI users, role masking, supervised and autonomous tools, `sn_aia.enable_usecase_tool_execution_mode_override`, teams and discoverability), AI Guardian, Data Privacy for Now Assist, the MCP server and client, and the AI Gateway. <a href="#ref-70">[70]</a> <a href="#ref-71">[71]</a> <a href="#ref-72">[72]</a> <a href="#ref-73">[73]</a> <a href="#ref-74">[74]</a> <a href="#ref-75">[75]</a> <a href="#ref-76">[76]</a> <a href="#ref-77">[77]</a> <a href="#ref-78">[78]</a> <a href="#ref-79">[79]</a> <a href="#ref-80">[80]</a> <a href="#ref-210">[210]</a> <a href="#ref-217">[217]</a> <a href="#ref-385">[385]</a> <a href="#ref-386">[386]</a> <a href="#ref-387">[387]</a>
 - AppOmni research: "BodySnatcher" (CVE-2025-12420) on the Virtual Agent API and Now Assist AI Agents, and second-order prompt injection through agent-to-agent discovery. <a href="#ref-81">[81]</a> <a href="#ref-82">[82]</a>
 - BeyondTrust research on ServiceNow server-side scripting, execution trust, scopes and access boundaries. <a href="#ref-83">[83]</a> The specific demonstration of privilege escalation through AI agent script tools and Flow Designer action script steps could not be independently located.
 - Varonis Threat Labs, "The Help Desk Role and AI Button That Can Hijack Your ServiceNow Admin" (November 2026), on template field scripts and Now Assist quick actions. <a href="#ref-84">[84]</a>
@@ -6894,7 +6924,7 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 
 - ServiceNow documentation: [Flow roles](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/flow-roles.html), [Create a flow with roles](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/create-flow-roles.html), [Create a flow](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/create-flow.html), [Build subflows](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/subflows.html), [Workflow Studio](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/workflow-studio.html), [Architecture overview](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/flow-designer-arch-overview.html) and [Flow execution details](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/flow-execution-details.html), [FlowAPI](https://www.servicenow.com/docs/r/api-reference/server-api-reference/ScriptableFlowAPI.html), [ScriptableFlowRunner](https://www.servicenow.com/docs/r/api-reference/server-api-reference/ScriptableFlowRunnerScopedAPI.html), [User access to Workflow Studio flows](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/user-access-flow-designer.html), [Inline scripts](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/inline-scripts.html) and [Script step](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/javascript-step-action-designer.html). <a href="#ref-147">[147]</a> <a href="#ref-148">[148]</a> <a href="#ref-149">[149]</a> <a href="#ref-150">[150]</a> <a href="#ref-151">[151]</a> <a href="#ref-152">[152]</a> <a href="#ref-153">[153]</a> <a href="#ref-154">[154]</a> <a href="#ref-155">[155]</a> <a href="#ref-05">[5]</a> <a href="#ref-06">[6]</a> <a href="#ref-07">[7]</a>  <a href="#ref-226">[226]</a> <a href="#ref-227">[227]</a>
 - ServiceNow documentation: [Add and configure data resources to a page](https://www.servicenow.com/docs/r/application-development/ui-builder/add-data-resources.html), UI Builder security permissions, experiences and data broker access controls. Confirm the applicable execution ACL in the target release. <a href="#ref-156">[156]</a> <a href="#ref-157">[157]</a> <a href="#ref-29">[29]</a> <a href="#ref-228">[228]</a>
-- ServiceNow documentation: [Visibility domains and Contains domains](https://www.servicenow.com/docs/r/platform-security/c_DomainVisibility.html), [Domain separation hierarchies](https://www.servicenow.com/docs/r/platform-security/bp-domain-sep-hierarchies.html), the guidance on segregating and securing data, and the ServiceNow Developers course Developing Domain-Separated Applications (supplementary reading; direct retrieval restricted). <a href="#ref-158">[158]</a> <a href="#ref-159">[159]</a> <a href="#ref-160">[160]</a> <a href="#ref-232">[232]</a>
+- ServiceNow documentation: [Visibility domains and Contains domains](https://www.servicenow.com/docs/r/platform-security/c_DomainVisibility.html), [Domain separation hierarchies](https://www.servicenow.com/docs/r/platform-security/bp-domain-sep-hierarchies.html), the guidance on segregating and securing data and on domain separation for web services, and the ServiceNow Developers course Developing Domain-Separated Applications (supplementary reading; direct retrieval restricted). <a href="#ref-158">[158]</a> <a href="#ref-159">[159]</a> <a href="#ref-160">[160]</a> <a href="#ref-232">[232]</a> <a href="#ref-388">[388]</a>
 - ServiceNow documentation: [Granular Delegation](https://www.servicenow.com/docs/r/employee-service-management/granular-delegation/granular-delegation.html), [Reference qualifiers](https://www.servicenow.com/docs/r/platform-administration/c_ReferenceQualifiers.html), [Service Catalog user criteria](https://www.servicenow.com/docs/r/servicenow-platform/service-catalog/t_CreateAUserCriteriaRecord.html), [Apply user criteria to items and categories](https://www.servicenow.com/docs/r/servicenow-platform/service-catalog/t_AppUserCritItemsCat.html) and [Requested for](https://www.servicenow.com/docs/r/servicenow-platform/service-catalog/requested-for.html). <a href="#ref-161">[161]</a> <a href="#ref-162">[162]</a> <a href="#ref-163">[163]</a> <a href="#ref-164">[164]</a> <a href="#ref-165">[165]</a> <a href="#ref-236">[236]</a> <a href="#ref-237">[237]</a>
 
 **Integration boundaries and configuration integrity**
