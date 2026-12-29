@@ -275,6 +275,8 @@ Test from the bottom up. The most important finding is usually "an account that 
 
 A configuration tells you what should happen. A test tells you what happened under the conditions you tested. Establishing why it happened may require additional evidence.
 
+**Make sure the test can fail.** Would the test still pass if the protection failed? Give it a sample with a known fault and check that it fails for the reason you expected. Restore the correct sample and confirm that it passes again. Chapter 24 shows how to do this without changing the controls on your instance.
+
 Record one line per test: the door (what control), the technique, the account, the expected result, the actual result, whether your monitoring detected it, and the fix. That record is the deliverable. It is what turns a scary afternoon into an audit artefact, a backlog and, after the fix, evidence.
 
 The finding is sensitive. A list of your instance's open doors is exactly what an attacker wants, so keep results in the security team's space, not in a public ticket or a shared channel, and treat the write-up at the classification of the data it describes.
@@ -499,7 +501,7 @@ For integrity tests, prepare separate disposable records with known create, writ
 
 ### Example: the approval amount that wasn't locked
 
-Harborline's purchase form made the *approved amount* read-only for requesters with a UI Policy; only approvers were meant to set it. In a clone, on a test request, a requester-role tester ran `gsft_main.g_form.setReadOnly('u_approved_amount', false)` in the console, typed a new number, and saved. A subsequent read-back confirmed the new value persisted. The field had no write ACL; the only thing stopping a requester from approving their own amount was a browser state they could flip in one line. The fix was a write ACL restricting the field to the approver role, plus a Business Rule that rejected changes to the amount after approval. The UI Policy stayed for the normal user experience.
+Harborline's purchase form made the *approved amount* read-only for requesters with a UI Policy; only approvers were meant to set it. In a clone, on a test request, a requester-role tester ran `gsft_main.g_form.setReadOnly('u_approved_amount', false)` in the console, typed a new number, and saved. A subsequent read-back confirmed the new value persisted. The field had no write ACL. The requester could change an amount that only approvers were meant to set. The fix was a write ACL restricting the field to the approver role, plus a Business Rule that rejected changes to the amount after approval. The UI Policy stayed for the normal user experience.
 
 ### How to test it
 
@@ -887,6 +889,8 @@ The `client_callable_script_include` and `graphql` ACL types let you protect tho
 
 For record fields, the `list_edit` operation is an additional control on inline list editing. The list editor also requires the applicable `write` permission and checks both `write` and `list_edit` permissions on fields that depend on the edited field or on which it depends. Restricting `list_edit` does not by itself restrict writes through other routes (Chapter 3). <a href="#ref-329">[329]</a>
 
+A user who can read a record may have no right to create a report on the table. The `report_on` and `report_view` operations govern different decisions. Chapter 17 explains why a chart and its underlying list can tell different stories. <a href="#ref-14">[14]</a> <a href="#ref-395">[395]</a>
+
 ### Who can change ACLs
 
 Remember that `user_admin` cannot grant the admin role or add users to a group containing admin; review other highly privileged roles and role inheritance separately.
@@ -1053,7 +1057,7 @@ For these, protect the question, not just the answer.
 
 ### Example: the salary a report could not show but a filter could find
 
-Harborline restricted the salary field on a user table with a read ACL that used a condition ("you may read your own"). A tester, as a basic user, could not open anyone else's record, but could filter the list by salary ranges and read the match count, narrowing a named colleague's salary to a tight band in a dozen queries. Nothing in the list showed a value; the counts did. The fix added a `query_range` query ACL on the salary field so that only roles that legitimately analyse pay could issue range queries, and a security data filter so that rows the user could not read were not counted. The read ACL stayed; the new controls closed the inference path in the tested interfaces. The team also checked the applicable query operators, API enforcement and the parent table, rather than assuming those controls covered every access path.
+At Harborline, a record read ACL limited employees to their own rows on a user table. A separate field read ACL let each employee read only their own salary. A tester, as a basic user, could not open anyone else's record, but could filter the list by salary ranges and read the match count, narrowing a named colleague's salary to a tight band in a dozen queries. Nothing in the list showed a value; the counts did. The fix added a `query_range` query ACL on the salary field so that only roles that legitimately analyse pay could issue range queries, and a security data filter so that rows the user could not read were not counted. Both read ACLs stayed in place and the new controls closed the inference path in the tested interfaces. The team also checked the applicable query operators, API enforcement and the parent table, rather than assuming those controls covered every access path.
 
 **Example: the parent table nobody counted.** Harborline extended Task for a sensitive staff welfare case type. Its child-table filter excluded cases outside the reader's authorised population, and tests of the child list showed the expected count. But the inherited reporting surface on Task had no corresponding security data filter for those child records. A synthetic case's presence changed the count on an authorised tester's Task report even though the tester could not open the case. The team added appropriate parent-table filtering to exclude restricted child rows without hiding ordinary tasks from their intended users, retained the child filter and ACLs, and verified both tables with positive and negative test accounts. A filter on the leaf alone was not the boundary. <a href="#ref-22">[22]</a>
 
@@ -1066,7 +1070,7 @@ Harborline restricted the salary field on a user table with a read ACL that used
 
 ### Common mistakes
 
-- **Protecting the value but not the count.** A read ACL alone leaves inference open.
+- **Protecting the value but not the count.** A read ACL alone may leave an inference path open. Chapter 17 shows how the same question arises when a manager opens a shared dashboard.
 - **Assuming a role-free, record-dependent ACL protects counts** on sensitive tables; this was the historical Count(er) Strike pattern. A role-free ACL is not inherently insecure.
 - **Assuming the patch is enough.** Verify the patch and hardening level independently, and apply appropriate query ACLs and security data filters to sensitive fields and tables.
 - **Filtering only a child table,** or assuming a custom query enforces the filter. Test the parent and every relevant interface.
@@ -1305,7 +1309,7 @@ And then the code, which has the same two bugs as Chapter 9: plain `GlideRecord`
 
 Review the identity and permissions of each API caller. Common findings:
 
-- **Shared admin integration users.** One account with `admin`, its password in five systems, is a classic route from a compromised server to the whole instance. One identity per system, web-service-only, least privilege.
+- **Shared admin integration users.** One account with `admin`, its password in five systems, is a classic route from a compromised server to the whole instance. Give each integration its own identity and the least privilege it needs. For accounts used solely for unattended calls, verify that interactive sign-in is disabled. Check any initial sign-in requirements separately (Chapter 12).
 - **Over-broad REST roles.** A user with a blanket REST-API role can reach everything that role allows. Scope integration users to narrow custom roles.
 - **Basic auth with static passwords.** Prefer OAuth or mTLS, rotate secrets, and add inbound IP restrictions where the network allows. <a href="#ref-176">[176]</a> <a href="#ref-177">[177]</a>
 
@@ -1458,7 +1462,7 @@ GraphQL's flexibility is also a resource risk: a client can ask for deeply neste
 
 ### Example: the schema that returned more than the component needed
 
-Harborline built a workspace component backed by a scripted GraphQL schema to show "my open cases". The first version used plain `GlideRecord` in the resolvers and had no GraphQL ACLs, because "the component only asks for the user's own cases". In a review, a tester posted a query to `/api/now/graphql` by hand, as a basic user, asking the same schema for other users' cases and for fields the component never displayed, and got them, because nothing enforced the caller's access; the component's restraint was client-side. The fix changed the resolvers to `GlideRecordSecure`, narrowed the schema to the fields the component used, and added a GraphQL ACL requiring an internal role. Introspection was confirmed off. The component worked unchanged; the schema stopped being a general read tool.
+Harborline built a workspace component backed by a scripted GraphQL schema to show "my open cases". The first version used plain `GlideRecord` in the resolvers and had no GraphQL ACLs, because "the component only asks for the user's own cases". In a review, a tester posted a query to `/api/now/graphql` by hand, as a basic user, asking the same schema for other users' cases and for fields the component never displayed, and got them, because nothing enforced the caller's access; the component's restraint was client-side. The fix changed the resolvers to `GlideRecordSecure`, narrowed the schema to the fields the component used, and added a GraphQL ACL requiring an internal role. The resolvers also restricted the results to open cases belonging to the caller. A support worker might legitimately be able to read the whole team's cases, but "my open cases" still means only that worker's own open cases. Introspection was confirmed off. The component worked unchanged; the schema stopped being a general read tool.
 
 ### How to test it
 
@@ -1601,7 +1605,7 @@ For an agent that processes customer service cases, limit the records and fields
 ### Door 6: what leaves the instance, and what comes in
 
 - **Model providers and data privacy.** Prompts, including the record text they carry, go to the model provider you configured. Defaults have changed between releases, so confirm which provider each skill uses and whether data privacy masking replaces personal data before prompts leave the instance. <a href="#ref-76">[76]</a> <a href="#ref-80">[80]</a>
-- **Outside agents coming in.** ServiceNow's MCP server, part of Action Fabric, lets external clients invoke governed ServiceNow actions. Establish which ServiceNow identity each client uses for tool calls. An interactive client may act as the signed-in user. An autonomous agent may use a dedicated integration account, which deserves the same scrutiny as any other integration account (Chapter 10). In both cases, review which tools the client can use, the OAuth scopes and the account's effective permissions. <a href="#ref-77">[77]</a> <a href="#ref-389">[389]</a> <a href="#ref-390">[390]</a>
+- **Outside agents coming in.** ServiceNow's MCP server, part of Action Fabric, lets external clients invoke governed ServiceNow actions. Establish which ServiceNow identity each client uses for tool calls. An interactive client may act as the signed-in user. An autonomous agent may use a dedicated integration account, which deserves the same scrutiny as any other integration account (Chapter 10). Check who signs in during setup as well as who makes subsequent calls. ServiceNow describes an autonomous client for which an administrator completes the initial OAuth authorisation using the dedicated account. The agent then uses the resulting token. In both cases, review which tools the client can use, the OAuth scopes and the account's effective permissions. <a href="#ref-77">[77]</a> <a href="#ref-389">[389]</a> <a href="#ref-390">[390]</a>
 - **Outside tools going out.** The MCP client lets ServiceNow agents call tools on outside MCP servers, and the AI Gateway is where those servers are registered and approved. A poisoned or changed tool description is an instruction channel (Door 5), so approve servers deliberately and review description changes. <a href="#ref-78">[78]</a> <a href="#ref-79">[79]</a>
 
 ### Door 7: logs, transcripts and limits
@@ -1614,7 +1618,7 @@ These records can contain sensitive data. Check who can read each source, includ
 
 A warning alone does not stop a runaway trigger. ServiceNow lists `warn_only` as the default for `kill_switch.mode` in Brazil. Its Zurich documentation explains that `enforce` can deactivate a trigger after repeated breaches. Check the effective mode on your release. Review execution caps, rate limits and alerts for unusual volume to limit the cost of a loop, a flood or deliberate misuse. *Trust, but Verify* includes a detection helper that reports who runs agents and when. <a href="#ref-80">[80]</a> <a href="#ref-387">[387]</a>
 
-### Example: the visitor note that issued a badge
+### Example: the visitor note that changed a pass record
 
 Harborline's facilities team built two agents for visitor management. A **summariser** read visitor requests, including the free-text note the visitor typed on the public visitor form, and summarised them for the front desk. A **pass agent** created and updated visitor passes, including the badge access zones. In this configuration, both agents were published to the same channel and belonged to the same team. The model supported agent discovery, and the pass agent was discoverable by the summariser. The pass agent ran as an AI user with the facilities role, and its update tool ran autonomously.
 
@@ -1975,7 +1979,7 @@ The risk is simple: **where local authentication is permitted, a user with an SS
 What to check:
 
 - **Who has a local password.** Users who sign in through SSO should not have one. Break-glass accounts should be few, named, protected by MFA, and monitored: alert on every local login.
-- **Integration accounts**, MID Server users among them, should be set to *Web service access only*, so their passwords work for APIs but not for interactive login.
+- **Integration accounts.** For accounts used solely for non-interactive integrations, including MID Server accounts, verify that interactive sign-in is disabled. On the Brazil user form, choosing *Machine* under *Identity type* automatically selects *Web service access only*. Check separately whether the API accepts the chosen authentication method and whether the account can perform only the intended operations. <a href="#ref-394">[394]</a> <a href="#ref-177">[177]</a>
 - **How local login is configured.** Account Recovery on and correctly scoped, local login disabled for everyone else by the properties your release provides for it (names vary by release; confirm them), and the side door not left open "for testing" in production.
 
 **Test.** In a clone, use a test SSO account with a local password to check `login.do` and `side_door.do`. Record the authentication method actually used, any local MFA challenge and whether access matched policy. Confirm that monitoring recorded the attempt, successful or otherwise.
@@ -2144,7 +2148,9 @@ Role-based MAPs also have an *Impersonation* setting. An impersonated session ma
 
 A large enough quantum computer would break the public-key algorithms in use today, RSA and elliptic-curve cryptography, which protect key exchange and digital signatures. Symmetric encryption is affected far less: AES with a 256-bit key is generally considered adequate. Two consequences follow for configuration:
 
-1. **Symmetric specifications: prefer 256-bit keys where appropriate.** KMF supports different specifications; AES-CBC is one documented configuration, not the universal mode. Password2 uses KMF AES-GCM. AES-128 is not inherently broken; inventory requirements and use a supported, tested migration or rotation process when changing specifications. <a href="#ref-59">[59]</a> <a href="#ref-57">[57]</a>
+1. **Symmetric specifications: prefer 256-bit keys where appropriate.** KMF supports different specifications; AES-CBC is one documented configuration, not the universal mode. Current Password2 submodules use AES-256-GCM. AES-128 is not inherently broken; inventory requirements and use a supported, tested migration or rotation process when changing specifications. <a href="#ref-59">[59]</a> <a href="#ref-57">[57]</a> 
+
+   **What about existing values?** On an upgraded instance, the Password2 migration job re-encrypts legacy values only for tables whose application scope has a matching KMF submodule. Check the scope and confirm that migration completed for the data you are reviewing. Finding the submodule alone establishes only that the data was eligible. <a href="#ref-59">[59]</a>
 2. **Asymmetric material is the real inventory.** Public-key signing keys, asymmetric key-wrapping keys and the certificates in the next section rely on public-key algorithms. KMF also supports symmetric key wrapping; do not confuse it with an asymmetric operation. Inventory the actual algorithm and purpose of each key. The RSA and elliptic-curve material will need post-quantum replacements appropriate to its purpose: ML-KEM (FIPS 203) for key establishment and ML-DSA (FIPS 204) for signatures, standardised by NIST in 2024. <a href="#ref-11">[11]</a> <a href="#ref-12">[12]</a> NIST also standardised SLH-DSA (FIPS 205), a hash-based digital signature algorithm. <a href="#ref-69">[69]</a>
 
 Why act before the replacement exists? Because of **"harvest now, decrypt later"**: data recorded in transit today, protected by today's key exchange, can be stored and decrypted once a capable quantum computer exists. Data with a long confidentiality life (health, HR, legal, security findings) is exposed to that risk now.
@@ -2167,7 +2173,7 @@ The instance holds certificates and private keys that prove its identity to othe
 
 - **Who can read or replace it?** A private key, with its keystore password, lets the holder impersonate the instance to a partner. Replacing an identity provider's signing certificate can let someone sign their own logins. Treat write access to these records as administrator access.
 - **What algorithm and key size?** RSA keys below 2,048 bits and SHA-1 signatures are weak today, before quantum computing enters the picture. Every RSA and elliptic-curve key on the list is a future post-quantum migration item.
-- **When does it expire, and who is told?** Review the certificate expiry notification configuration, including enabled state, thresholds, recipients and applicable defaults. An empty recipient field does not establish that nobody is notified. An expired certificate causes an outage, and outages cause dangerous workarounds.
+- **When does it expire, and who is told?** Review the certificate expiry notification configuration, including enabled state, thresholds, recipients and applicable defaults. An empty recipient field does not establish that nobody is notified. If a live integration still relies on a certificate when it expires, authentication can fail and interrupt the service. Pressure to restore service can lead to unsafe workarounds.
 - **Has anyone "fixed" an expiry by weakening validation?** Turning off hostname verification or certificate-chain validation on an outbound integration to make an error go away does not turn TLS into plaintext, but can let an active intermediary impersonate the intended peer and read or alter traffic. It is the certificate version of turning off output escaping (Chapter 14). <a href="#ref-322">[322]</a>
 
 ### Secrets in plain sight
@@ -2180,7 +2186,7 @@ Look for secrets stored outside the intended credential mechanisms:
 - **In plain system properties or REST message headers,** where a `password2` property or a credential alias belonged.
 - **Carried between environments in update sets,** so production credentials land in a development instance with weaker controls.
 
-A `password2` value uses reversible encryption (KMF-backed AES-GCM in current releases). Authorised server-side code can decrypt it through the appropriate cryptographic module. Not every script writer can decrypt every secret: scope, module access policies and execution identity matter. Treat code-writing access and decryption authority as high-value privileges. <a href="#ref-59">[59]</a>
+A `password2` value uses reversible encryption. On upgraded instances, check the migration status described earlier in this chapter. Authorised server-side code can decrypt it through the appropriate cryptographic module. Not every script writer can decrypt every secret: scope, module access policies and execution identity matter. Treat code-writing access and decryption authority as high-value privileges. <a href="#ref-59">[59]</a>
 
 When testing field encryption, trace the authorised decrypt-and-use operation as well as the original field. A decrypted value placed in work notes, a flow output or a forwarded log has left that field's protection. Fields protected by Field Encryption are not themselves audited by design; a plaintext copy written to a different, unencrypted audited field can still end up in the audit history. Chapter 17’s section on secondary data stores describes the synthetic-marker test. Do not use real secret values for this check. <a href="#ref-64">[64]</a> <a href="#ref-171">[171]</a>
 
@@ -2321,7 +2327,7 @@ Which user is the MID Server acting as when it talks to the instance? The answer
 
 - **Basic authentication** uses a username and password.
 - **Mutual TLS (mTLS)** uses a client certificate mapped to a ServiceNow user. <a href="#ref-98">[98]</a>
-- **Instance PKI (IPKI)** uses a certificate issued by the instance to identify the MID Server. The MID Server signs a JSON Web Token (JWT) with the corresponding private key. The MID Server obtains the user’s `sys_id` from the certificate’s UID attribute. The instance identifies the acting user from the token’s `sub` claim and evaluates the IPKI authorisation policy for that user. <a href="#ref-372">[372]</a> <a href="#ref-378">[378]</a>
+- **Instance PKI (IPKI)** uses a certificate issued by the instance to identify the MID Server. The MID Server signs a JSON Web Token (JWT) with the corresponding private key. The MID Server resolves the user’s `sys_id` from the certificate’s UID attribute and puts it in the token’s `sub` claim. <a href="#ref-378">[378]</a> The instance uses that claim to identify the acting user and evaluates the IPKI authorisation policy for that user. <a href="#ref-372">[372]</a>
 
 From Zurich Patch 11, the IPKI feature installs `mid_server_default`, the default account for new MID Servers configured through the command-line interface. You can override that choice during enrolment. Verify which identity each MID Server actually uses. <a href="#ref-97">[97]</a>
 
@@ -2381,7 +2387,7 @@ The fixes: the UI Action was replaced by a flow that looked the print server up 
 
 A reference can be a read or even a comment. Follow the calls to find the writes, including those made by a shared helper. In the printer example, what mattered was who could set the destination and what the MID Server did with it.
 
-1. **Inventory MID Servers and their accounts.** Check status, validation and user configuration on the *MID Server dashboard*. Use `auditMIDServers()` in [Appendix C.7](#audit-c7) to reconcile configured usernames and role holders in both directions. For mTLS, verify the certificate-to-user mapping. For IPKI, confirm the acting user and the applicable authorisation policy. <a href="#ref-98">[98]</a> <a href="#ref-372">[372]</a> Check that each account is restricted to web service access. Review additional roles, including inherited ones. Distinguish roles granted automatically through `mid_server` from unrelated privileges that need a business justification. <a href="#ref-97">[97]</a> <a href="#ref-112">[112]</a> <a href="#ref-224">[224]</a> <a href="#ref-349">[349]</a>
+1. **Inventory MID Servers and their accounts.** Check status, validation and user configuration on the *MID Server dashboard*. Use `auditMIDServers()` in [Appendix C.7](#audit-c7) to reconcile configured usernames and role holders in both directions. For mTLS, verify the certificate-to-user mapping. For IPKI, confirm the acting user and the applicable authorisation policy. <a href="#ref-98">[98]</a> <a href="#ref-372">[372]</a> For each MID Server account, verify the interactive sign-in restriction and the approved authentication method separately (Chapter 14). Review additional roles, including inherited ones. Distinguish roles granted automatically through `mid_server` from unrelated privileges that need a business justification. <a href="#ref-97">[97]</a> <a href="#ref-112">[112]</a> <a href="#ref-224">[224]</a> <a href="#ref-349">[349]</a>
 2. **Test queue creation separately from execution.** In a clone, use each low-privilege test account to request an `ecc_queue` output record through the Table API. Use an inert payload and a confirmed nonexistent agent such as `mid.server.rtd-test-nonexistent`. Verify the saved record independently. A successful insert proves that this account created this record with these values. A real destination may have additional checks, and even a test insert can trigger instance-side processing. Check for side effects and remove the test record.
 3. **Check the custom writes you found.** Test each path the way the Harborline tester did: in a clone, with a test MID Server and target, using a harmless marker such as `echo rtd-test`. Confirm any execution, host and identity independently. Choose a test that leaves the target unchanged.
 4. **Check the code that ships to MID Servers:** who can write MID Server Script Includes, script files and JARs, whether credential access protection is in audit or enforcement mode, and whether the ECC firewall or code signing is configured. List the Script Includes (`ecc_agent_script_include`), script files (`ecc_agent_script_file`) and JARs (`ecc_agent_jar`) separately. Use the list totals as a baseline and review additions and replacements. <a href="#ref-109">[109]</a> <a href="#ref-110">[110]</a>
@@ -2559,6 +2565,42 @@ The remediation is different at each door. Keep the original message where autho
 
 **Test:** map each externally writable text field and its later consumers: inbound actions and flows, portal and API writes, the form, journal/activity stream, workspace, list, mail preview, notifications and AI skills. Use harmless text, formatting and approved local execution markers, approved links to a controlled mock destination and synthetic agent instructions in a clone. Confirm that expected formatting and permitted operations still work and that no unapproved script execution, external transfer or tool action occurs. Check what the SOC can observe, including mail-source and case correlation, unusual link or outbound activity where monitored, configuration changes and AI tool calls. Do not classify harmless rendered HTML as a proven XSS vulnerability, or a single blocked agent response as proof against prompt injection.
 
+### The dashboard that knew more than its viewer
+
+A manager at one of Harborline's hospitals opened the employee relations dashboard. The chart showed thirteen open cases. When she clicked through to the list, she could see only twelve. Which figure was wrong?
+
+That depends on what she was entitled to know. Some organisations publish a total for all hospitals but let managers open only their own hospital's cases. At Harborline, only the central team was meant to see the wider total. The manager was entitled to the count for her hospital and the cases behind it.
+
+In the test instance, the two figures had agreed until the team added a single case at a second hospital. The list still showed twelve cases. The chart changed to thirteen. The team could now explain the discrepancy without opening a single confidential case.
+
+**Who can see what?** Start with the chart the manager actually sees. A user can have permission to view a shared report without being able to create one. Being able to open the dashboard tells you little about what each chart should disclose. <a href="#ref-14">[14]</a> <a href="#ref-397">[397]</a>
+
+| Control | Question to ask |
+| --- | --- |
+| Dashboard and report sharing | Who can open the dashboard, and who has access to each report on it? |
+| `report_on` | Who can create a report on this table? |
+| `report_view` | Who can see the contents of a visualisation that uses this table or field? |
+| `read` | Which records and fields can this user see in the list or open individually? |
+| Performance Analytics breakdown security | Which indicator scores may this user see when the figures are broken down by hospital? |
+
+When you share a Platform Analytics dashboard, ServiceNow automatically shares its table-based visualisations with the dashboard's audience. The right to view a chart on that dashboard does not extend beyond it. Check separately whether the user can open the chart elsewhere. The applicable `report_view` ACLs still apply. <a href="#ref-403">[403]</a> <a href="#ref-404">[404]</a>
+
+**A field can matter even when you cannot see it.** Suppose a chart shows a single number labelled "Open cases". Its data source includes a condition on the type of complaint. Anyone who knows what the chart counts learns something about that type of complaint. A field `report_view` ACL can restrict the whole visualisation when the field appears only in the data source conditions. The rule also applies to fields reached through a reference. <a href="#ref-395">[395]</a>
+
+ServiceNow's Brazil documentation distinguishes list visualisations and Core UI list reports, which use ordinary `read` ACLs, from charts that show aggregates. Where there is no applicable `report_view` ACL, the fallback table-level `read` check evaluates roles and security attribute conditions only. A condition that depends on the individual record does not carry over into that check. Do not assume that the chart counts just the rows the viewer can open. <a href="#ref-395">[395]</a> <a href="#ref-396">[396]</a>
+
+**If the figures come from Performance Analytics,** check which breakdown elements the manager can see. A hospital can be one element of a breakdown. Check the score for that hospital and what the widget shows with no hospital selected. Where applicable, review the *Show blank option* setting. It affects only widgets that follow the breakdown elements selected on the dashboard. Users with the `admin` role can always see unfiltered scores on breakdown dashboards, so use a representative account without that role for the comparison. Record the date of the score. Yesterday's collected figure and today's live list can differ for a perfectly good reason. <a href="#ref-398">[398]</a>
+
+**How to test it.** Have the manager and the central reviewer open the same shared chart in separate sessions. Write down what each should see before you compare the results. Keep the chart, the breakdown and the underlying list as separate pieces of evidence.
+
+1. **Agree the figures first.** Start with twelve synthetic cases at the first hospital and none elsewhere. Both users should see twelve. Agree whether the manager may see an organisation-wide total once the figures differ.
+2. **Change one fact.** Add a case at the second hospital. Keep the reporting period, case status and filters the same. Refresh the chart or wait for the relevant collection to complete. Confirm that the central reviewer now sees thirteen. If the figure is still twelve, you have yet to establish that the chart includes the new case.
+3. **Compare the views.** The manager should still see twelve, with no score for the other hospital. Check the total, the breakdown and the list separately. If the total is too broad, check the chart's data source and who can view it. At Harborline, the team reserved the wider chart for the central team and gave the manager a chart limited to her hospital. The team repeated the comparison and confirmed that the manager saw twelve cases and the central reviewer still saw thirteen. They also confirmed that the manager could no longer see the organisation-wide total through the original chart or another shared dashboard.
+
+A small group can disclose more than its size suggests. If only one person works at a particular location, a count of one for a sensitive category may identify that person. Agree with the data owner when to group categories together or withhold a small count. Chapter 8 explains the inference risk.
+
+So far the manager has viewed the figures in ServiceNow. What happens to the same information when someone schedules a copy for Monday morning?
+
 ### Reports, exports and scheduled data exports
 
 A user who can build and run reports may be able to send data well beyond the intended audience. A scheduled report can arrive in an external mailbox every Monday morning. An Export Set can leave a file on a MID Server. Who can read the copy a week later? <a href="#ref-355">[355]</a> <a href="#ref-356">[356]</a>
@@ -2695,6 +2737,26 @@ In the clone, the team created two test buildings and a simulated badge service.
 
 The fix was to derive one canonical destination on the server, bind the authorisation to the requester, building, dates and operation, and check that binding immediately before privileged work. A material change required a new decision. The team narrowed the credential and the mock service rejected instructions outside its scope. No real badge was issued.
 
+### The request that succeeded twice
+
+Harborline had settled which building the approval covered. The next question was just as important. How many badges had Facilities approved?
+
+The team used the same simulated badge service. This time the request was correct and the service issued one test badge. The team arranged for the reply to be lost. As far as the flow was concerned, the request had timed out. When the flow tried again, the service issued a second badge. Both requests carried valid credentials and referred to the same approval.
+
+A timeout tells you that the caller did not get a reply in time. It leaves open the question of what the other system has already done.
+
+**Idempotency** means that repeating the same operation has the same intended effect as carrying it out once. You should be able to account for both attempts and still find only one badge. The same principle applies to a refund, a new account or an equipment order. <a href="#ref-400">[400]</a>
+
+Consider a request to extend access by seven days. If the receiving system adds seven days to the current expiry each time, a retry can turn one week into two. Where the approval fixes an expiry date, send that date and have the receiver apply it. Check for other effects too. Setting the same date twice might still generate two orders for replacement badges.
+
+**What will the flow retry?** In Workflow Studio, review the policy on the action step and any default on the connection alias. Establish which policy applies, what triggers it, how long it waits and how many retries it permits. ServiceNow documents retry policies for Java Database Connectivity (JDBC), REST and SOAP steps. Check that the configured retry conditions cover the failure you plan to simulate. The policy determines when to try again. The receiving service determines what a second request will do. <a href="#ref-399">[399]</a>
+
+**Give the operation an identity.** Harborline assigned an identifier to the approved badge issue and kept it across attempts. The service recorded the approved person, building and dates against that identifier. A repeat with the same terms returned the original result. A request with the same identifier and different terms stopped for review. A genuinely new approval had its own identifier. <a href="#ref-405">[405]</a>
+
+Where possible, have the receiver record the identifier and carry out the operation in one transaction. Enforce uniqueness of the identifier within its intended scope and use appropriate concurrency controls so that two simultaneous requests cannot both carry out the operation. Keep the record for as long as a duplicate can reasonably arrive. If the supplier cannot recognise repeat requests, agree how to reconcile an uncertain outcome with the supplier before repeating the work. <a href="#ref-400">[400]</a>
+
+**How Harborline checked the fix.** The team repeated the lost-reply exercise. The receiver's transaction history showed two attempts against the same identifier and just one badge issued. The team confirmed that the badge was active. A second, independently approved request for another visitor produced a separate badge. That last check mattered. A service that simply refused every subsequent request would have passed the first check.
+
 ### The other ways an automation starts
 
 Do the same review for scheduled script executions, events and Script Actions, legacy workflows, BRs and calls from other flows. A scheduled job may have an explicitly configured run-as user; an event consumer may execute later in a different context from the transaction that queued it. Do not assume identity or validation carries across an asynchronous boundary. Treat event parameters and persisted request fields as input, not proof of authority. <a href="#ref-150">[150]</a> <a href="#ref-153">[153]</a> <a href="#ref-227">[227]</a>
@@ -2714,7 +2776,7 @@ Review who can design, change, activate and publish flows, subflows and action s
 - **Calling a flow safe because an ACL denied the direct write.** That tested the caller, not the deputy.
 - **Testing only the happy path.** An approved request does not prove that a refused request stops.
 - **Trusting a mutable approval flag.** The permission must cover the exact operation and target, when it happens.
-- **Forgetting the side effect.** A flow can report an error after an external action has already happened. Check the target state and design retries to be safe.
+- **Forgetting the side effect.** A flow can report an error after an external action has already happened. Reconcile the outcome with the receiver before repeating an operation whose effect is uncertain.
 
 ::: {.tip}
 **In an interview**
@@ -2887,6 +2949,8 @@ The team created a test service, a test recovery plan and two test coordinators 
 
 An approval record, commonly stored in `sysapproval_approver`, documents a decision attributed to an approver. Not every application uses this table. The question is whether the attributed approver was entitled to approve that exact object, operation, target and version at the relevant time. Check who can create approval records, alter approvers and states, cancel or replace decisions, and act through the UI, email or integration paths. Do not accept a state of *Approved* on its own as proof of a trustworthy decision.
 
+Also establish how many times the approved operation may take effect. Chapter 18 shows how a single valid approval can otherwise result in duplicate fulfilment.
+
 Delegation is another way authority changes without a role change. Review ordinary delegation and granular delegation where used; the latter supports more targeted task and approval delegation under rules and time bounds. Verify who may grant or receive delegation, permitted records and operations, the time window, who can extend it, and what happens when a delegator or delegate leaves. Define SoD and self-approval rules according to business policy, including on-behalf-of requests and legitimate exceptions. Check rather than assume that the workflow enforces them automatically. <a href="#ref-161">[161]</a>
 
 ### Example: the approval that stayed green
@@ -2963,6 +3027,8 @@ Two test endpoints, both controlled by the team, simulated the approved supplier
 3. **Prove both the permitted and refused cases.** Test the authorised operation on the approved connection, then test enforcement against the unapproved destination or configuration change in the fixture. Confirm enforcement before transmission; an error after transmission does not undo disclosure. Verify routing and credential association independently.
 4. **Review the network backstop.** With the network owner, verify configured egress rules, proxy, destinations and MID segmentation against integration needs. Use control-plane evidence or the approved mock tests, not an exploratory network scan.
 5. **Check the logs.** ServiceNow provides basic, elevated and all outbound HTTP logging, with per-domain and per-message settings and global overrides (`glide.outbound_http_log.override` and `glide.outbound_http_log.override.level`). Capture enough to identify transactions and destinations, without unnecessarily retaining headers, bodies or secrets. Alert on unexpected connection changes, failed validations and destinations outside the baseline; use network telemetry where instance logs are insufficient.
+
+**If the reply never arrives,** compare the attempts recorded by the caller with the operations completed by the receiver. Chapter 18 shows how Harborline checked that a retry could not issue a second badge.
 
 ### Common mistakes
 
@@ -3135,7 +3201,7 @@ An AI assistant will happily write tests too, and they are worth having, but the
 So:
 
 - **Write the security tests yourself, or at least write their cases before the code exists.** For each new feature: what must a low-privilege user be refused? What must an unauthenticated user be refused? Which records belong to someone else?
-- **Run ATF tests as low-privilege test users** (ATF can impersonate a user for a test), with negative cases that expect a refusal, an empty result or ciphertext. <a href="#ref-92">[92]</a> <a href="#ref-229">[229]</a>
+- **Run ATF tests as low-privilege test users** (ATF can impersonate a user for a test), with negative cases that expect a refusal, an empty result or ciphertext. <a href="#ref-92">[92]</a> <a href="#ref-229">[229]</a> For decryption tests, establish the expected results in separately authenticated sessions first. Check the method, system property and module access policy’s *Impersonation* setting described in Chapter 15. Ciphertext alone can be inconclusive. <a href="#ref-61">[61]</a> <a href="#ref-10">[10]</a>
 - **Rattle the new doors.** Apply this book's tests to the feature before release: call new client-callable methods from the console (Chapter 9), new REST resources without credentials and without the role (Chapter 10), new UI Pages directly with marker strings (Chapter 5), new agents with planted instructions (Chapter 12). Appendix B has representative commands.
 
 ### Layer 6: release it like any other change
@@ -3155,9 +3221,9 @@ A clean update set preview finds transport conflicts, not all security defects. 
 
 A Harborline developer asked an AI coding assistant to build a lookup for the facilities portal: type a meeting room and see its bookings for the day. Within minutes it delivered a client-callable Script Include, a portal widget and an ATF test, and the test passed.
 
-The team's process then did its job. A second model, given the house rules and the reviewer prompt, flagged three problems: the Script Include used plain `GlideRecord`; it accepted a `table` parameter "so it can be reused for other resources"; and the new `x_hh_room_booking` table had no ACLs of its own. The human reviewer found a fourth: the code called `gs.log()`, which the scoped application could not use, so its error handling had never run. And the developer's own negative ATF test, written before the code and run as a test user with only `snc_internal`, failed: it returned every booking in the building, with attendee names and the hosts of visitors. The assistant's test had passed because it ran as an administrator.
+The team's process then did its job. A second model, given the house rules and the reviewer prompt, flagged three problems: the Script Include used plain `GlideRecord`; it accepted a `table` parameter "so it can be reused for other resources"; and the new `x_hh_room_booking` table had no ACLs of its own. The human reviewer found a fourth problem. The error handler used `gs.log()`, which is unavailable in a scoped application. The developer's own negative ATF test, written before the code and run as a test user with only `snc_internal`, failed: it returned every booking in the building, with attendee names and the hosts of visitors. The assistant's test had passed because it ran as an administrator.
 
-The fixed version used `GlideRecordSecure`, took no table parameter, returned only room and time slots to ordinary users, and added explicit ACLs on the new table. Both tests passed. The team added "never accept a table parameter" to the house rules file, and an Instance Scan check for client-callable Script Includes containing plain `GlideRecord`. The whole review took less time than the developer would have spent writing the code by hand.
+The fixed version used `GlideRecordSecure`, took no table parameter, returned only room and time slots to ordinary users, and added explicit ACLs on the new table. Both tests passed. The team also replaced `gs.log()` with `gs.error()` and tested the error path separately, checking both the handling of the error and the resulting log entry. <a href="#ref-373">[373]</a> The team added "never accept a table parameter" to the house rules file, and an Instance Scan check for client-callable Script Includes containing plain `GlideRecord`. The whole review took less time than the developer would have spent writing the code by hand.
 
 ### How to test it
 
@@ -3239,10 +3305,10 @@ Run these in a cleaned clone with low-privilege test accounts and unauthenticate
 | 12 | Properties & hardening (14) | Confirm default deny, escaping, session/MFA, public behaviour and the three client-generated-script hardening settings; review dependencies, guarded-script enablement, phase, incompatibilities and exemptions; change a test property and exercise the intended alert rule separately; try the local login page as a test SSO user with a local password; change an audited record through an import set; test custom XML endpoints with an unapproved, controlled mock destination | Settings match policy; change audited; unauthorised local login refused; audit gaps known and covered; external retrieval blocked with corroborating evidence | Property and local login alerts received; known export received and retained; log source configuration changes alerted |
 | 13 | Keys, certificates & secrets (15) | Compare permitted and excluded decryption on form, list, API and by script scope; inventory modules, certificates and keys; scan code and properties for secrets and check approved external scan coverage | No plaintext accessible to unauthorised users, including copies; approved cryptographic specifications; owners and expiry notices; no misplaced secrets | KMF and certificate changes alerted; recurring external secret scans |
 | 14 | MID Servers & ECC Queue (16) | As each test account, insert an ECC Queue output record addressed to a non-existent MID name; drive custom queue-writing code with a harmless marker in a clone; verify listener isolation from user and visitor networks with firewall and receiver evidence | Unauthorised inserts refused; no command injection; listeners restricted to approved device networks, with protocol-appropriate authentication and confidentiality | New MID registrations, validations, unusual ECC topics and event bursts alert |
-| 15 | The field guide (17) | Walk the list: producers, UI Actions, query BRs, feeds, attachments, exports, notifications, processors, OAuth, diagnostics | Access enforced server-side where applicable; only approved recipients and destinations receive data; secondary copies protected | Exfiltration paths monitored |
+| 15 | The field guide (17) | Walk the list: producers, UI Actions, query BRs, feeds, attachments, dashboards, exports, notifications, processors, OAuth, diagnostics | Server controls enforce policy on totals, breakdowns and records. Only approved recipients and destinations receive data; secondary copies protected | Exfiltration paths monitored |
 | 16 | AI-assisted changes (23) | Trace three recent AI-built changes through the six layers; rattle each feature with the relevant chapter's tests; rerun known-bad test requests against the current tool | Briefed, contained, independently reviewed, scanned, tested as a low-privilege user, approved by someone other than the requester | Changes by AI tool identities listed and reviewed |
 | 17 | Leaver gap (13) | Disable a test user in the IdP; measure the time until the account is inactive and new login, existing sessions, API access and token renewal are refused, as applicable | All relevant access refused within agreed time | Gap measured and reported |
-| 18 | Privileged automation (18) | Compare entitled and refused synthetic requests and material edits after approval | Only authorised mock operations and writes occur | Correlate initiator, approval and result; alert on execution-setting changes |
+| 18 | Privileged automation (18) | Compare entitled and refused synthetic requests and material edits after approval. Simulate a lost reply | Only authorised effects occur. Two attempts at one badge issue produce one badge | Correlate initiator, approval and result; alert on execution-setting changes |
 | 19 | UI Builder (19) | Compare output and operations for two test audiences | No restricted marker in responses; refused operations do not change records | Resource and permission changes reviewed |
 | 20 | Domain separation (20) | Compare sibling, parent and exception test accounts; exercise synthetic assignment paths | Expected domain visibility and assignment; no private cross-domain data | Visibility and assignment changes alert |
 | 21 | Foundational data and approval integrity (21) | Test matched users, protected ownership changes, delegation and changed decisions | Rights follow authoritative relationships and valid decisions only | Relationship and approval changes audited |
@@ -3256,6 +3322,26 @@ Run these in a cleaned clone with low-privilege test accounts and unauthenticate
 ### A repeatable test record
 
 For every row of the plan, establish the intended access policy before making a request. Record the approved account and synthetic object, relevant configuration, expected behaviour and the actual result for the positive control (the permitted account or permitted operation) and the negative control (the unauthorised account or refused operation). A denial when the positive control also fails is inconclusive. Run both through each applicable interface: UI, API, resource, automation and integration; test indirect consequences at the resulting record or controlled destination as well as the response. Correlate the attempt and outcome with logs and alerts, record the fix and owner, and repeat the paired tests after the fix and relevant subsequent changes. Record applicability and untested interfaces honestly.
+
+### The security test that could never fail
+
+One of Harborline's automated tests was intended to establish that a restricted user could not read a confidential note. It passed every night. The team gave it a copy of the form response containing the very marker the user was forbidden to read. It passed again.
+
+The test checked whether the form displayed the field. The form hid it in both cases. The team kept that check for the form designer and added a separate check for the marker in the response. The second check failed on the faulty sample, exactly as it should.
+
+**Change one fact.** Start with a known correct sample and confirm that the test passes. Change one fact in a copy, leaving the instance's controls alone. Decide in advance which check should fail.
+
+| What the test claims to establish | What to change in the copy |
+| --- | --- |
+| A confidential field stays private | Include the forbidden marker in the response while keeping the field hidden. |
+| A refused write leaves the record unchanged | Keep the refusal but change the saved value in the sample read-back. |
+| Approval covers the current request | Supply an approval for the earlier terms (Chapter 21). |
+| A scanner recognises a documented pattern | Add an inert example of a format the scanner claims to recognise. |
+| Monitoring records the event | Omit a known event from the evidence for a delivery window that has closed. |
+
+**Read the failure.** A missing test account or a response the test could not parse can also turn the result red. Check that the intended assertion failed. Restore the correct sample and confirm that the test passes again. Keep both samples, the changed fact, the expected failure and the actual reason with the test.
+
+In *mutation testing*, a tool makes small changes to a copy of the code under test and runs the suite to see which changes the tests detect. <a href="#ref-401">[401]</a> <a href="#ref-402">[402]</a> Here we changed the evidence supplied to the test. That simpler exercise checks the test's decision logic. You still need an end-to-end run to establish what the application actually returns, saves or records.
 
 ### The read-only audit, assembled
 
@@ -3342,7 +3428,7 @@ Twenty-four questions, with the points a strong answer covers.
 5. **How does an ACL decide?** Table permission then field permission for access to a field; most specific eligible rules first. A successful Allow-If can stop searching within its level, not bypass the field level; applicable Deny-Unless restrictions take priority. Distinguish no matching Allow-If from failure, and check effective permissions and masking. Default mode governs wildcard-only table CRUD fallback (Chapter 6). <a href="#ref-14">[14]</a> <a href="#ref-23">[23]</a> <a href="#ref-24">[24]</a> <a href="#ref-30">[30]</a> <a href="#ref-238">[238]</a>
 6. **Where do custom tables and fields go wrong?** Permissive effective inherited or wildcard table and field ACLs, sensitive fields with no deliberate protection; test via list/export/API and review the parent hierarchy (Chapter 7).
 7. **What was Count(er) Strike, and the fix?** CVE-2025-3648 inference via counts on condition/script-only ACLs; query ACLs, security data filters where enforced (including parent and child tables), Deny-Unless as a separate authorisation safeguard (Chapter 8).
-8. **Why is a client-callable Script Include a public API?** Any caller permitted by privacy and invocation ACL controls can call it independently of the form; GlideRecord vs GlideRecordSecure; validate params; Script Include ACL (Chapter 9).
+8. **Why should you treat a client-callable Script Include as an API in its own right?** Any caller permitted by privacy and invocation ACL controls can call it independently of the form; GlideRecord vs GlideRecordSecure; validate input parameters; Script Include ACL (Chapter 9). <a href="#ref-212">[212]</a>
 9. **How do you test the REST surface?** Table API sweep as a low-privilege user; resources tested without credentials and as an authenticated user who is not authorised; intended public access; effective API and resource security settings; GlideRecordSecure; narrow integration identities (Chapter 10).
 10. **How does ServiceNow GraphQL security work?** Check endpoint authentication, namespaces and GraphQL ACLs. Trace each field through its resolver or parent data source and test record and field permissions. Check any guest access and keep introspection off in production (Chapter 11).
 11. **Where do roles and properties go wrong?** Direct grants, everyday admin, role trees, elevation; properties as a quiet attack surface and who can write them (Chapters 13, 14).
@@ -3898,7 +3984,7 @@ Omit trailing arguments or use `null`, `undefined` or a blank string for default
 
 **Protect the output.** The scripts leave inspected records unchanged. Check log access and forwarding. Limit collection, exclude confidential values and credentials and apply retention rules to all copies.
 
-**Check the evidence.** Patterns can match harmless code or miss indirect calls. Confirm intent with the owner. Test synthetic records with both authorised and restricted accounts.
+**What does `gaps=0` mean?** The run produced no `GAP` messages. Even if it examined every selected record, a pattern can miss relevant code or match a harmless comment. Check known examples (Chapter 24), confirm intent with the owner and test synthetic records with both authorised and restricted accounts.
 
 <div style="page-break-before: always; break-before: page;"></div>
 
@@ -4048,7 +4134,7 @@ Summary mode (`summaryOnly=true`) omits these messages. Both modes report record
 
 If a `GAP` message names a missing source field, check its definition. The script still examines the remaining fields. It skips the table if the table itself, the macro status field or a field required for the scope filter is unavailable.
 
-**Interpreting the results.** Start with records labelled *Trace input and escaping*. The script found both patterns in the same record, possibly in different fields or on unrelated code paths. Follow the actual value to the query or rendered page. A parameter read alone tells you little. If the page uses `GlideRecord`, check whether the caller may see all the data it returns. Compare your findings with Instance Scan.
+**Interpreting the results.** Start with records labelled *Trace input and escaping*. The script found both patterns in the same record, possibly in different fields or on unrelated code paths. Follow the actual value to the query or rendered page. A parameter read alone tells you little. If the page uses `GlideRecord`, check whether the caller may see all the data it returns. Compare your findings with Instance Scan. The `GlideRecord` check recognises the unqualified constructor. C.3 also recognises the `global.` prefix. A match alone cannot tell you whether the code runs.
 
 <div style="page-break-before: always; break-before: page;"></div>
 
@@ -4359,7 +4445,7 @@ function auditGlobalBusinessRules(summaryOnly,
 
 Summary mode (`summaryOnly=true`) omits the individual messages. Both modes count all rules inspected, including those with no flags. If the Business Rules table (`sys_script`) or a required field is unavailable, the script reports a `GAP` before it can query the rules. The final status is *Review gaps*. Verify the table and field names before trying again.
 
-**Interpreting the results.** The script searches the *Script* field as text without running the code. A comment or function definition can match a pattern even if the function is never called. Indirect calls may go undetected. The log gives the stored and display values for scope access. <a href="#ref-16">[16]</a> <a href="#ref-220">[220]</a> Labels can be localised, so check unfamiliar values against the underlying choices. Distinguish an unset flag from false. If the total is zero, compare the scope filter and execution context with a known active global rule.
+**Interpreting the results.** The script searches the *Script* field as text without running the code. A comment or function definition can match a pattern even if the function is never called. The constructor check covers both `GlideRecord` and `global.GlideRecord`. C.1 and C.8 cover only the unqualified form. Indirect calls may go undetected. The log gives the stored and display values for scope access. <a href="#ref-16">[16]</a> <a href="#ref-220">[220]</a> Labels can be localised, so check unfamiliar values against the underlying choices. Distinguish an unset flag from false. If the total is zero, compare the scope filter and execution context with a known active global rule.
 
 Trace callers through server scripts, filters, qualifiers, widgets and endpoints. Look for indirect calls, name collisions and workflow suppression (Chapter 17). Check caller authorisation separately from scope access, and review who can edit the rules or grant script access. Test client-callable behaviour with harmless functions and synthetic records. Use accounts that should be allowed access and accounts that should be denied it. Include guest access where relevant and authorised. <a href="#ref-272">[272]</a> Never use a destructive function as a negative control.
 
@@ -4968,7 +5054,7 @@ function auditHardCodedSecrets(summaryOnly, progressEvery) {
 
 Summary mode (`summaryOnly=true`) omits those individual messages. In both modes, `details` counts matching records found across the six sources, including matches recorded before an interruption. Check the coverage messages to see which searches completed. Each *Coverage* message gives the number of records examined in one source. A `GAP` in its place means a table or required field was unavailable or the search stopped part-way through. Check the named source and any count of rows completed. Reading large script tables can take time in either mode.
 
-**Interpreting the results.** Review each candidate in place. The script excludes properties of type `password` or `password2`. If a source shows `examined=0` when you expected records, check the exclusions and which records were visible. Test values and variable names can produce false positives. Encoded or split credentials can escape detection. Treat a confirmed live credential as exposed to anyone who could read the record. Follow your incident process to revoke or rotate it at the source, replace it and review its use.
+**Interpreting the results.** Review each candidate in place. The script excludes properties of type `password` or `password2`. If a source shows `examined=0` when you expected records, check the exclusions and which records were visible. Test values and variable names can produce false positives. The check can miss quoted property names in JSON, as well as encoded or split credentials. Treat a confirmed live credential as exposed to anyone who could read the record. Follow your incident process to revoke or rotate it at the source, replace it and review its use.
 
 <div style="page-break-before: always; break-before: page;"></div>
 
@@ -5112,7 +5198,7 @@ function auditMIDServers(summaryOnly,
 }
 ```
 
-**Output and execution.** Detailed mode (`summaryOnly=false`) logs each visible MID Server's `sys_id`, name and, by default, username when the username field is available. Each identifiable `mid_server` role holder gets a row showing active status, *Web service access only* and the number of exact, case-sensitive username matches. If no server username is visible, *Association unknown* (`servers=?`) means the comparison was impossible.
+**Output and execution.** Detailed mode (`summaryOnly=false`) logs each visible MID Server's `sys_id`, name and, by default, username when the username field is available. Each identifiable `mid_server` role holder gets a row showing active status, *Web service access only* and the number of exact, case-sensitive username matches. If no server username is visible, *Association unknown* (`servers=?`) means the comparison was impossible. The checkbox records a setting. Verify actual sign-in restrictions and API access separately (Chapter 14).
 
 Summary mode (`summaryOnly=true`) omits individual rows. Both modes count servers with usernames and distinct role holders identified. A `GAP` can indicate a missing username, an unavailable account or setting, or configured names the script could not match. Check the relevant server and user records.
 
@@ -5297,7 +5383,7 @@ Of the forty files in the opening example, suppose the script examined the sourc
 
 A file can count as *Source examined* even when the field that changed was never read. For example, the script can read a UI Action’s *Script* and miss a change to its *Condition*. Compare the fields that changed with those listed in `codeFields`. Review UI Action conditions and dictionary calculations separately. C.5 identifies calculation definitions but does not examine their change history. <a href="#ref-313">[313]</a> <a href="#ref-237">[237]</a> <a href="#ref-350">[350]</a>
 
-The request parameter check is selective too. It looks for `getParameter()` and misses the `RP.getParameterValue()` call in Chapter 5 that C.1 recognises. *No matching patterns* does not rule out the use of request parameters.
+As in C.1, the constructor check recognises only the unqualified `GlideRecord` form. As in C.6, the credential check can miss quoted property names in JSON. The request parameter check is selective too. It looks for `getParameter()` and misses the `RP.getParameterValue()` call in Chapter 5 that C.1 recognises. *No matching patterns* does not rule out the use of request parameters.
 
 The log identifies matching patterns without reproducing the source text. A match alone does not establish a security issue. Read the surrounding code to see whether the operation is appropriate and the necessary authorisation checks are in place. Consider whether automation, stored data, scheduled jobs or integrations can reach the code indirectly.
 
@@ -5589,6 +5675,8 @@ If a concurrent edit was possible, repeat the check while changes are paused. Ch
 
 **House rules file**: A reviewed project instruction file that gives an AI coding assistant guidance, including the organisation’s security rules. When the assistant loads it depends on the tool and the task. <a href="#ref-381">[381]</a> <a href="#ref-382">[382]</a>
 
+**Idempotency**: Repeating the same operation has the same intended effect as performing it once. A service may log several attempts while issuing just one badge (Chapter 18). <a href="#ref-400">[400]</a>
+
 **Inference**: Learning a value a user cannot read directly, from counts, query behaviour or other side effects.
 
 **Instance Scan**: ServiceNow's built-in configuration scanner for performance, security and upgradability issues, extendable with custom checks.
@@ -5607,7 +5695,7 @@ If a concurrent edit was possible, repeat the check while changes are paused. Ch
 
 **Package hallucination / slopsquatting**: The former is an AI inventing nonexistent package names; the latter is registering those names to distribute malicious packages.
 
-**`password2`**: Two-way encrypted field type, using KMF-backed encryption; decryption is subject to the appropriate execution context and module access.
+**`password2`**: A field type that uses reversible encryption. Decryption depends on the execution context and module access. See Chapter 15 for the migration of legacy values. <a href="#ref-59">[59]</a>
 
 **Processing script**: The server-side script of a UI page that runs when the page's form is submitted; it must re-check authority rather than trust posted fields.
 
@@ -6836,6 +6924,42 @@ The numbered citations in the text point to the entries below. ServiceNow produc
 
 **<span id="ref-393">[393]</span>** OWASP: *C10: Stop Server Side Request Forgery*.  
 <https://top10proactive.owasp.org/the-top-10/c10-stop-server-side-request-forgery/>
+
+**<span id="ref-394">[394]</span>** ServiceNow documentation: *Create user*.  
+<https://www.servicenow.com/docs/r/platform-administration/user-administration/t_CreateAUser.html>
+
+**<span id="ref-395">[395]</span>** ServiceNow documentation: *Report_view access control*.  
+<https://www.servicenow.com/docs/r/now-intelligence/reporting/report-view-access-control.html>
+
+**<span id="ref-396">[396]</span>** ServiceNow documentation: *Fallback ACL evaluation*.  
+<https://www.servicenow.com/docs/r/now-intelligence/reporting/read-access-control.html>
+
+**<span id="ref-397">[397]</span>** ServiceNow documentation: *Distribute Core UI reports*.  
+<https://www.servicenow.com/docs/r/now-intelligence/reporting/c_DistributeReports.html>
+
+**<span id="ref-398">[398]</span>** ServiceNow documentation: *Control ability to view breakdown elements*.  
+<https://www.servicenow.com/docs/r/now-intelligence/performance-analytics/t_ControlAccessToABreakdown.html>
+
+**<span id="ref-399">[399]</span>** ServiceNow documentation: *Retry policy*.  
+<https://www.servicenow.com/docs/r/build-workflows/workflow-studio/retry-policy.html>
+
+**<span id="ref-400">[400]</span>** Amazon Web Services: *REL04-BP04 Make mutating operations idempotent*, AWS Well-Architected Framework.  
+<https://docs.aws.amazon.com/wellarchitected/latest/framework/rel04-bp04.html>
+
+**<span id="ref-401">[401]</span>** PIT: *Basic Concepts*.  
+<https://pitest.org/quickstart/basic_concepts/>
+
+**<span id="ref-402">[402]</span>** Stryker Mutator: *What is mutation testing?*  
+<https://stryker-mutator.io/docs/>
+
+**<span id="ref-403">[403]</span>** ServiceNow documentation: *Share a dashboard*.  
+<https://www.servicenow.com/docs/r/now-intelligence/share-db-in-ac.html>
+
+**<span id="ref-404">[404]</span>** ServiceNow documentation: *Share a visualization*.  
+<https://www.servicenow.com/docs/r/now-intelligence/share-dv-ac.html>
+
+**<span id="ref-405">[405]</span>** Amazon Web Services, The Amazon Builders’ Library: *Making retries safe with idempotent APIs*.  
+<https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/>
 
 **Further reading by topic**
 
